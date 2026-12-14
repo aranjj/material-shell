@@ -196,7 +196,9 @@ Singleton {
             "if command -v plasma-apply-colorscheme >/dev/null 2>&1; then " +
             "  plasma-apply-colorscheme Matugen >/dev/null 2>&1 || true; " +
             "fi; " +
-            "if command -v gsettings >/dev/null 2>&1; then " +
+            "if command -v bash >/dev/null 2>&1 && [ -f \"$HOME/.config/quickshell/scripts/gtk-sync.sh\" ]; then " +
+            "  bash \"$HOME/.config/quickshell/scripts/gtk-sync.sh\" \"$MODE\" || true; " +
+            "elif command -v gsettings >/dev/null 2>&1; then " +
             "  gsettings set org.gnome.desktop.interface color-scheme \"prefer-$MODE\" 2>/dev/null || true; " +
             "fi; " +
             "if command -v qdbus6 >/dev/null 2>&1; then " +

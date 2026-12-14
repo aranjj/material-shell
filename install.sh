@@ -43,6 +43,7 @@ PACMAN_PKGS=(
     brightnessctl networkmanager bluez bluez-utils power-profiles-daemon
     hyprsunset hyprpicker wf-recorder tesseract zbar grim slurp wl-clipboard
     cliphist libqalculate jq python python-pillow zenity wtype inter-font
+    adw-gtk-theme breeze-gtk
 )
 
 AUR_CHECKS=(
@@ -284,6 +285,8 @@ if [ "$DRY_RUN" = false ]; then
         info "Generating Matugen palette..."
         bash "${CONFIG_DIR}/quickshell/scripts/matugen.sh" >/dev/null 2>&1 || true
         success "Matugen palettes generated."
+    elif [ -f "${CONFIG_DIR}/quickshell/scripts/gtk-sync.sh" ]; then
+        bash "${CONFIG_DIR}/quickshell/scripts/gtk-sync.sh" dark >/dev/null 2>&1 || true
     fi
 fi
 

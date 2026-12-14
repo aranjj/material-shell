@@ -10,7 +10,15 @@ output_path = "/home/aran/.config/theme/colors.toml"
 input_path = "/home/aran/.config/matugen/templates/colors.json"
 output_path = "/home/aran/.config/quickshell/theme/colors.json"
 
-# 3. GTK 3 & 4 Theme Palettes
+# 3. GTK 1 / 2 / 3 / 4 Theme Palettes
+[templates.gtk1]
+input_path = "/home/aran/.config/matugen/templates/gtk1.rc"
+output_path = "/home/aran/.gtkrc"
+
+[templates.gtk2]
+input_path = "/home/aran/.config/matugen/templates/gtk2.rc"
+output_path = "/home/aran/.gtkrc-2.0.matugen"
+
 [templates.gtk3]
 input_path = "/home/aran/.config/matugen/templates/gtk-colors.css"
 output_path = "/home/aran/.config/gtk-3.0/colors.css"

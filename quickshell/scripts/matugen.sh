@@ -71,9 +71,15 @@ fi
 
 mkdir -p "$QS_THEME_DIR"
 
+MODE="dark"
+if [ -f "$CONFIG_DIR/quickshell/appearance.json" ] && command -v jq >/dev/null 2>&1; then
+    APPEAR_MODE=$(jq -r '.mode // "dark"' "$CONFIG_DIR/quickshell/appearance.json" 2>/dev/null || echo "dark")
+    [ "$APPEAR_MODE" = "light" ] && MODE="light"
+fi
+
 # 4. Generate color scheme via Matugen
 if [ -n "$IMG" ] && [ -f "$IMG" ]; then
-    matugen -c "$CONFIG_FILE" image "$IMG" --source-color-index 0
+    matugen -c "$CONFIG_FILE" image "$IMG" --source-color-index 0 --mode "$MODE"
 
     # 4b. macOS-Style Adaptive Menu Bar Luminance Analysis (Sample top 36px)
     python3 -c "
@@ -105,7 +111,7 @@ except Exception:
 else
     # Fallback when no image is found on the system at all
     echo "Notice: No wallpaper found on system. Generating fallback theme from palette..." >&2
-    matugen -c "$CONFIG_FILE" color hex "#89b4fa"
+    matugen -c "$CONFIG_FILE" color hex "#89b4fa" --mode "$MODE"
 
     python3 -c "
 import json
@@ -242,8 +248,10 @@ except Exception:
 # Trigger QFileSystemWatcher in Qt6CT
 touch "$CONFIG_DIR/qt6ct/qt6ct.conf" 2>/dev/null || true
 
-# 9. Reload GTK Apps via xsettingsd & gsettings
-if command -v pkill >/dev/null 2>&1; then
+# 9. Sync GTK 1 / 2 / 3 / 4 & trigger reload via xsettingsd / gsettings
+if [ -f "$CONFIG_DIR/quickshell/scripts/gtk-sync.sh" ]; then
+    bash "$CONFIG_DIR/quickshell/scripts/gtk-sync.sh" "$MODE" || true
+elif command -v pkill >/dev/null 2>&1; then
     pkill -HUP xsettingsd 2>/dev/null || true
 fi
 
