@@ -641,6 +641,195 @@ PanelWindow {
                                             }
                                         }
                                     }
+
+                                    // Hyprland 0.57 Blur & Shader Card
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        implicitHeight: blurCol.implicitHeight + Theme.spaceMd * 2
+                                        radius: Theme.radiusCard
+                                        color: Theme.surfaceContainerHigh
+
+                                        ColumnLayout {
+                                            id: blurCol
+                                            anchors.fill: parent
+                                            anchors.margins: Theme.spaceMd
+                                            spacing: Theme.spaceSm
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                Text {
+                                                    text: "Blur Style & Toggles"
+                                                    color: Theme.onSurface
+                                                    font.family: Theme.fontUi
+                                                    font.pixelSize: Theme.fontBody
+                                                    font.weight: Theme.weightMedium
+                                                }
+                                                Item { Layout.fillWidth: true }
+                                                Text {
+                                                    text: "Hyprland 0.57"
+                                                    color: Theme.primary
+                                                    font.family: Theme.fontUi
+                                                    font.pixelSize: Theme.fontCaption
+                                                    font.weight: Theme.weightMedium
+                                                }
+                                            }
+
+                                            SettingSwitchRow {
+                                                title: "Window Blur"
+                                                subtitle: ConfigService.blurEnabled ? "Translucent window & layer backdrop blur" : "Blur disabled"
+                                                icon: "blur_on"
+                                                checked: ConfigService.blurEnabled
+                                                onToggled: ConfigService.setHyprEffect("blurEnabled", !ConfigService.blurEnabled)
+                                            }
+
+                                            Text {
+                                                visible: ConfigService.blurEnabled
+                                                text: "Blur Variant"
+                                                color: Theme.onSurfaceVariant
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: Theme.fontLabel
+                                                font.weight: Theme.weightMedium
+                                            }
+
+                                            Flow {
+                                                visible: ConfigService.blurEnabled
+                                                Layout.fillWidth: true
+                                                spacing: Theme.spaceXs
+
+                                                Repeater {
+                                                    model: [
+                                                        { id: 0, label: "Kawase" },
+                                                        { id: 1, label: "Frost" },
+                                                        { id: 8, label: "Acrylic" },
+                                                        { id: 10, label: "Haze" },
+                                                        { id: 6, label: "Prism" },
+                                                        { id: 2, label: "Ripple" },
+                                                        { id: 3, label: "Drops" },
+                                                        { id: 4, label: "Water" },
+                                                        { id: 9, label: "Aurora" },
+                                                        { id: 7, label: "Heat Shimmer" },
+                                                        { id: 5, label: "Fluid Jar" }
+                                                    ]
+                                                    delegate: Chip {
+                                                        required property var modelData
+                                                        label: modelData.label
+                                                        selected: ConfigService.blurVariant === modelData.id
+                                                        onClicked: ConfigService.setHyprEffect("blurVariant", modelData.id)
+                                                    }
+                                                }
+                                            }
+
+                                            SettingSwitchRow {
+                                                visible: ConfigService.blurEnabled
+                                                title: "Proportional Blur"
+                                                subtitle: "Scale blur strength by pixel opacity"
+                                                icon: "opacity"
+                                                checked: ConfigService.blurProportional
+                                                onToggled: ConfigService.setHyprEffect("blurProportional", !ConfigService.blurProportional)
+                                            }
+
+                                            SettingSwitchRow {
+                                                visible: ConfigService.blurEnabled
+                                                title: "Blur X-Ray"
+                                                subtitle: "Floating windows ignore tiled windows behind them"
+                                                icon: "layers_clear"
+                                                checked: ConfigService.blurXray
+                                                onToggled: ConfigService.setHyprEffect("blurXray", !ConfigService.blurXray)
+                                            }
+
+                                            SettingSwitchRow {
+                                                visible: ConfigService.blurEnabled
+                                                title: "Blur Popups"
+                                                subtitle: "Blur right-click menus and popup surfaces"
+                                                icon: "chat_bubble"
+                                                checked: ConfigService.blurPopups
+                                                onToggled: ConfigService.setHyprEffect("blurPopups", !ConfigService.blurPopups)
+                                            }
+
+                                            SettingSwitchRow {
+                                                title: "Lockscreen Compositor Blur"
+                                                subtitle: "Native Hyprland blur behind session lock"
+                                                icon: "lock"
+                                                checked: ConfigService.lockscreenBlur
+                                                onToggled: ConfigService.setHyprEffect("lockscreenBlur", !ConfigService.lockscreenBlur)
+                                            }
+                                        }
+                                    }
+
+                                    // Hyprland 0.57 Window Effects & Cursor Card
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        implicitHeight: fxCol.implicitHeight + Theme.spaceMd * 2
+                                        radius: Theme.radiusCard
+                                        color: Theme.surfaceContainerHigh
+
+                                        ColumnLayout {
+                                            id: fxCol
+                                            anchors.fill: parent
+                                            anchors.margins: Theme.spaceMd
+                                            spacing: Theme.spaceSm
+
+                                            Text {
+                                                text: "Window Motion & Glow"
+                                                color: Theme.onSurface
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: Theme.fontBody
+                                                font.weight: Theme.weightMedium
+                                            }
+
+                                            SettingSwitchRow {
+                                                title: "Window Wobble"
+                                                subtitle: ConfigService.wobbleEnabled ? "Elastic deformation when moving & resizing windows" : "Standard rigid window movement"
+                                                icon: "waves"
+                                                checked: ConfigService.wobbleEnabled
+                                                onToggled: ConfigService.setHyprEffect("wobbleEnabled", !ConfigService.wobbleEnabled)
+                                            }
+
+                                            RowLayout {
+                                                visible: ConfigService.wobbleEnabled
+                                                Layout.fillWidth: true
+                                                Text {
+                                                    text: "Wobble Intensity"
+                                                    color: Theme.onSurface
+                                                    font.family: Theme.fontUi
+                                                    font.pixelSize: Theme.fontLabel
+                                                    font.weight: Theme.weightMedium
+                                                }
+                                                Item { Layout.fillWidth: true }
+                                                Text {
+                                                    text: Math.round(ConfigService.wobbleIntensity * 100) + "%"
+                                                    color: Theme.onSurfaceVariant
+                                                    font.family: Theme.fontUi
+                                                    font.pixelSize: Theme.fontLabel
+                                                }
+                                            }
+
+                                            Slider {
+                                                visible: ConfigService.wobbleEnabled
+                                                Layout.fillWidth: true
+                                                value: ConfigService.wobbleIntensity
+                                                step: 0.05
+                                                onMoved: newValue => ConfigService.wobbleIntensity = Math.max(0.05, Math.min(1.0, newValue))
+                                                onCommitted: newValue => ConfigService.setHyprEffect("wobbleIntensity", Math.max(0.05, Math.min(1.0, newValue)))
+                                            }
+
+                                            SettingSwitchRow {
+                                                title: "Window Inner Glow"
+                                                subtitle: "Subtle Material accent inner glow on focused windows"
+                                                icon: "flare"
+                                                checked: ConfigService.glowEnabled
+                                                onToggled: ConfigService.setHyprEffect("glowEnabled", !ConfigService.glowEnabled)
+                                            }
+
+                                            SettingSwitchRow {
+                                                title: "Warp Cursor on Monitor Change"
+                                                subtitle: "Move pointer to focused window when switching monitors"
+                                                icon: "mouse"
+                                                checked: ConfigService.warpOnMonitorChange
+                                                onToggled: ConfigService.setHyprEffect("warpOnMonitorChange", !ConfigService.warpOnMonitorChange)
+                                            }
+                                        }
+                                    }
                                 }
 
                                 // ── TAB 2: MODULES ────────────────────────────

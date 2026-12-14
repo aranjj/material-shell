@@ -17,6 +17,35 @@ Singleton {
     property var barMonitors: []
     property bool dockEnabled: true
     property string dockIconShape: "circle"
+    property bool accentPointer: true
+    function setAccentPointer(value) { accentPointer = value; _saveConfig(); }
+    onAccentPointerChanged: pointerDelay.restart()
+    Connections {
+        target: Theme
+        function onPrimaryChanged() { if (root.accentPointer) pointerDelay.restart(); }
+    }
+    Timer {
+        id: pointerDelay
+        running: true
+        interval: 400
+        onTriggered: {
+            if (!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")) return;
+            if (!root.accentPointer && !pointerJob.applied) return;
+            if (pointerJob.running) { restart(); return; }
+            pointerJob.command = ["python3", decodeURIComponent(Qt.resolvedUrl("../scripts/accent-cursor.py").toString().slice(7)),
+                                  root.accentPointer ? Theme.primary.toString() : "off", Theme.onPrimary.toString()];
+            pointerJob.applied = root.accentPointer;
+            pointerJob.running = true;
+        }
+    }
+    Process {
+        id: pointerJob
+        property bool applied: false
+        onExited: code => {
+            if (code !== 0) console.warn("Accent pointer update failed", code);
+        }
+    }
+
     property bool parallax: false
     property bool drawerThemed: false
     function setParallax(value) { parallax = value; _saveConfig(); }
@@ -52,6 +81,34 @@ Singleton {
     property bool floatingWindowsEnabled: true
     property bool defaultFloating: false
 
+    // Hyprland 0.57 compositor effects
+    property bool blurEnabled: true
+    property int blurVariant: 0
+    property bool blurProportional: false
+    property bool blurXray: false
+    property bool blurPopups: false
+    property bool wobbleEnabled: false
+    property real wobbleIntensity: 0.2
+    property bool glowEnabled: false
+    property bool lockscreenBlur: false
+    property bool warpOnMonitorChange: false
+
+    function setHyprEffect(key, value) {
+        if (key === "blurEnabled") blurEnabled = !!value;
+        else if (key === "blurVariant") blurVariant = Math.max(0, Math.min(10, Math.round(Number(value) || 0)));
+        else if (key === "blurProportional") blurProportional = !!value;
+        else if (key === "blurXray") blurXray = !!value;
+        else if (key === "blurPopups") blurPopups = !!value;
+        else if (key === "wobbleEnabled") wobbleEnabled = !!value;
+        else if (key === "wobbleIntensity") wobbleIntensity = Math.max(0.05, Math.min(1.0, Number(value) || 0.2));
+        else if (key === "glowEnabled") glowEnabled = !!value;
+        else if (key === "lockscreenBlur") lockscreenBlur = !!value;
+        else if (key === "warpOnMonitorChange") warpOnMonitorChange = !!value;
+        else return;
+        hyprEffectsTimer.restart();
+        _saveConfig();
+    }
+
     onUiScaleChanged: {
         Theme.uiScale = uiScale;
         console.log("QS_DEBUG [Config]", "uiScale=" + uiScale);
@@ -86,6 +143,7 @@ Singleton {
                 shellGlass = Math.max(0, Math.min(1, c.appearance.glass));
             else if (c.dock && typeof c.dock.appDrawerGlass === "number" && Number.isFinite(c.dock.appDrawerGlass))
                 shellGlass = Math.max(0, Math.min(1, c.dock.appDrawerGlass));
+            accentPointer = c.appearance?.accentPointer !== false;
             parallax = c.appearance?.parallax === true;
             drawerThemed = c.appearance?.drawerThemed === true;
             const look = c.appearance?.lockScreen || {};
@@ -145,6 +203,20 @@ Singleton {
                     widgetCalendarSources = c.widgets.calendar.sources;
                 }
             }
+            if (c.hyprEffects && typeof c.hyprEffects === "object") {
+                const he = c.hyprEffects;
+                if (he.blurEnabled !== undefined) blurEnabled = !!he.blurEnabled;
+                if (typeof he.blurVariant === "number" && Number.isFinite(he.blurVariant)) blurVariant = Math.max(0, Math.min(10, Math.round(he.blurVariant)));
+                if (he.blurProportional !== undefined) blurProportional = !!he.blurProportional;
+                if (he.blurXray !== undefined) blurXray = !!he.blurXray;
+                if (he.blurPopups !== undefined) blurPopups = !!he.blurPopups;
+                if (he.wobbleEnabled !== undefined) wobbleEnabled = !!he.wobbleEnabled;
+                if (typeof he.wobbleIntensity === "number" && Number.isFinite(he.wobbleIntensity)) wobbleIntensity = Math.max(0.05, Math.min(1.0, he.wobbleIntensity));
+                if (he.glowEnabled !== undefined) glowEnabled = !!he.glowEnabled;
+                if (he.lockscreenBlur !== undefined) lockscreenBlur = !!he.lockscreenBlur;
+                if (he.warpOnMonitorChange !== undefined) warpOnMonitorChange = !!he.warpOnMonitorChange;
+            }
+            hyprEffectsTimer.restart();
             console.log("QS_DEBUG [Config]", "loaded dock=" + dockEnabled, "pinned=" + pinnedApps.length);
         } catch (e) {
             console.warn("[ConfigService] Failed to parse config.json:", e);
@@ -156,7 +228,19 @@ Singleton {
             uiScale: root.uiScale,
             weatherLocation: root.weatherLocation,
             barMonitors: root.barMonitors,
-            appearance: { parallax: root.parallax, drawerThemed: root.drawerThemed, glass: root.shellGlass, lockScreen: root.lockLook },
+            appearance: { accentPointer: root.accentPointer, parallax: root.parallax, drawerThemed: root.drawerThemed, glass: root.shellGlass, lockScreen: root.lockLook },
+            hyprEffects: {
+                blurEnabled: root.blurEnabled,
+                blurVariant: root.blurVariant,
+                blurProportional: root.blurProportional,
+                blurXray: root.blurXray,
+                blurPopups: root.blurPopups,
+                wobbleEnabled: root.wobbleEnabled,
+                wobbleIntensity: root.wobbleIntensity,
+                glowEnabled: root.glowEnabled,
+                lockscreenBlur: root.lockscreenBlur,
+                warpOnMonitorChange: root.warpOnMonitorChange
+            },
             dock: {
                 enabled: root.dockEnabled,
                 iconShape: root.dockIconShape,
@@ -317,6 +401,7 @@ Singleton {
         dockEnabled = true;
         dockIconShape = "circle";
         dockThemedIcons = true;
+        accentPointer = true;
         parallax = false;
         drawerThemed = false;
         lockLook = lockDefaults;
@@ -329,6 +414,17 @@ Singleton {
         showSystemTray = true;
         todayEnabled = true;
         notificationsEnabled = true;
+        blurEnabled = true;
+        blurVariant = 0;
+        blurProportional = false;
+        blurXray = false;
+        blurPopups = false;
+        wobbleEnabled = false;
+        wobbleIntensity = 0.2;
+        glowEnabled = false;
+        lockscreenBlur = false;
+        warpOnMonitorChange = false;
+        hyprEffectsTimer.restart();
         _saveConfig();
         console.log("QS_DEBUG [Config]", "resetDefaults");
     }
@@ -418,6 +514,36 @@ Singleton {
                 + "', bar_color_inactive = '" + root._rgbaHex(Theme.surface, alpha)
                 + "' } } })"
             ]);
+        }
+    }
+
+    Timer {
+        id: hyprEffectsTimer
+        interval: 120
+        repeat: false
+        onTriggered: {
+            const b = v => v ? "true" : "false";
+            const lua = "hl.config({ decoration = { "
+                + "blur = { enabled = " + b(root.blurEnabled)
+                + ", variant = " + root.blurVariant
+                + ", proportional = " + b(root.blurProportional)
+                + ", xray = " + b(root.blurXray)
+                + ", popups = " + b(root.blurPopups) + " }, "
+                + "wobble = { enabled = " + b(root.wobbleEnabled)
+                + ", intensity = " + root.wobbleIntensity.toFixed(2) + " }, "
+                + "glow = { enabled = " + b(root.glowEnabled)
+                + ", color = '" + root._rgbaHex(Theme.primary, 0.72) + "'"
+                + ", color_inactive = '" + root._rgbaHex(Theme.outlineVariant, 0.25) + "' } "
+                + "}, misc = { session_lock_blur = " + b(root.lockscreenBlur) + " }"
+                + ", cursor = { warp_on_monitor_change = " + (root.warpOnMonitorChange ? "1" : "-1") + " } })";
+            Quickshell.execDetached(["hyprctl", "eval", lua]);
+        }
+    }
+
+    Connections {
+        target: Theme
+        function onPrimaryChanged() {
+            if (root.glowEnabled) hyprEffectsTimer.restart();
         }
     }
 
