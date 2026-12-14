@@ -201,7 +201,8 @@ run_cmd mkdir -p \
     "${TARGET_HOME}/Pictures/Wallpapers" \
     "${TARGET_HOME}/Pictures/Screenshots" \
     "${STATE_DIR}/pixel-shell" \
-    "${DATA_DIR}/hyprquickshell/notes"
+    "${DATA_DIR}/hyprquickshell/notes" \
+    "${TARGET_HOME}/.cache/matugen"
 
 # ─────────────────────────────────────────────────────────────────
 # 4. Deploy Module Configurations

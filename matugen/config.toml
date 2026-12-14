@@ -44,3 +44,12 @@ input_path = "/home/aran/.config/matugen/templates/titlebar-colors.lua"
 output_path = "/home/aran/.config/hypr/titlebar-colors.lua"
 post_hook = "hyprctl reload >/dev/null 2>&1 || true"
 
+# 7. Code-OSS / VS Code (haikalllp.matugen-theme)
+[templates.vscode_raw]
+input_path = "/home/aran/.config/matugen/templates/vscode-colors"
+output_path = "/home/aran/.cache/matugen/vscode-colors"
+
+[templates.vscode_json]
+input_path = "/home/aran/.config/matugen/templates/vscode-colors.json"
+output_path = "/home/aran/.cache/matugen/vscode-colors.json"
+
