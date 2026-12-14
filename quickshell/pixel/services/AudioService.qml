@@ -34,7 +34,8 @@ Singleton {
         const out = [];
         for (let i = 0; i < list.length; i++) {
             const n = list[i];
-            if (n && !n.isSink && !n.isStream && n.audio) out.push(n);
+            const nm = (n && n.name) ? String(n.name) : "";
+            if (n && !n.isSink && !n.isStream && n.audio && !nm.endsWith(".monitor")) out.push(n);
         }
         return out;
     }
