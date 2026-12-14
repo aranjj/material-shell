@@ -1,0 +1,417 @@
+pragma Singleton
+
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import "../theme"
+
+Singleton {
+    id: root
+
+    readonly property string homeDir: Quickshell.env("HOME") || "/home/aran"
+    readonly property string configDir: homeDir + "/.config/hyprquickshell"
+    readonly property string configPath: configDir + "/config.json"
+
+    property real uiScale: 1.0
+    property string weatherLocation: ""
+    property var barMonitors: []
+    property bool dockEnabled: true
+    property string dockIconShape: "circle"
+    property bool parallax: false
+    property bool drawerThemed: false
+    function setParallax(value) { parallax = value; _saveConfig(); }
+    function setDrawerThemed(value) { drawerThemed = value; _saveConfig(); }
+    property bool dockThemedIcons: true
+    readonly property var lockDefaults: ({ depth: false, style: "Classic", position: "Left", accent: "Primary", size: 0.12, dim: 0.1, notifications: "App + count" })
+    property var lockLook: lockDefaults
+
+    function setLockOption(key, value) {
+        if (lockDefaults[key] === undefined) return;
+        lockLook = Object.assign({}, lockLook, { [key]: value });
+        _saveConfig();
+    }
+
+    property real shellGlass: 0
+    onShellGlassChanged: Theme.glassIntensity = shellGlass
+    property var pinnedApps: ["kitty", "firefox", "org.kde.dolphin", "code-oss", "discord"]
+    property bool showDesktopWidget: true
+    property bool showSearchPill: true
+    property bool showAssistantPill: true
+    property bool showMediaPill: true
+    property bool showSystemTray: true
+    property bool todayEnabled: true
+    property bool notificationsEnabled: true
+    property bool widgetsEnabled: true
+    property bool widgetsDesktopEnabled: true
+    property bool desktopIconsEnabled: true
+    property bool widgetsTabEnabled: true
+    property var widgetCalendarSources: []
+    property var widgetPages: ["weather", "upnext", "system"]
+    property bool widgetsWrap: false
+    property bool screenCornersEnabled: true
+    property bool floatingWindowsEnabled: true
+
+    onUiScaleChanged: {
+        Theme.uiScale = uiScale;
+        console.log("QS_DEBUG [Config]", "uiScale=" + uiScale);
+    }
+    onWeatherLocationChanged: {
+        WeatherService.location = weatherLocation;
+        console.log("QS_DEBUG [Config]", "weatherLocation=" + (weatherLocation || "auto"));
+    }
+    onDockEnabledChanged: console.log("QS_DEBUG [Config]", "dockEnabled=" + dockEnabled)
+
+    function _applyJson(raw) {
+        try {
+            const c = JSON.parse(raw);
+            if (!c || typeof c !== "object") return;
+            if (typeof c.uiScale === "number" && c.uiScale >= 0.5 && c.uiScale <= 2.5) {
+                uiScale = c.uiScale;
+            }
+            if (typeof c.weatherLocation === "string") {
+                weatherLocation = c.weatherLocation;
+            }
+            if (Array.isArray(c.barMonitors)) {
+                barMonitors = c.barMonitors;
+            }
+            if (c.dock && typeof c.dock === "object") {
+                if (c.dock.enabled !== undefined) dockEnabled = !!c.dock.enabled;
+                if (c.dock.iconShape === "rounded" || c.dock.iconShape === "circle" || c.dock.iconShape === "squircle") dockIconShape = c.dock.iconShape;
+                if (c.dock.themedIcons !== undefined) dockThemedIcons = !!c.dock.themedIcons;
+                if (Array.isArray(c.dock.pinned)) pinnedApps = c.dock.pinned;
+                else if (Array.isArray(c.dock.pinnedApps)) pinnedApps = c.dock.pinnedApps;
+            }
+            if (c.appearance && typeof c.appearance.glass === "number" && Number.isFinite(c.appearance.glass))
+                shellGlass = Math.max(0, Math.min(1, c.appearance.glass));
+            else if (c.dock && typeof c.dock.appDrawerGlass === "number" && Number.isFinite(c.dock.appDrawerGlass))
+                shellGlass = Math.max(0, Math.min(1, c.dock.appDrawerGlass));
+            parallax = c.appearance?.parallax === true;
+            drawerThemed = c.appearance?.drawerThemed === true;
+            const look = c.appearance?.lockScreen || {};
+            lockLook = Object.assign({}, lockDefaults, look, {
+                size: Number.isFinite(look.size) ? Math.max(0.07, Math.min(0.14, look.size)) : lockDefaults.size,
+                dim: Number.isFinite(look.dim) ? Math.max(0, Math.min(0.6, look.dim)) : lockDefaults.dim
+            });
+            if (c.modules && typeof c.modules === "object") {
+                if (c.modules.desktopWidget !== undefined) showDesktopWidget = !!c.modules.desktopWidget;
+                if (c.modules.searchPill !== undefined) showSearchPill = !!c.modules.searchPill;
+                if (c.modules.assistantPill !== undefined) showAssistantPill = !!c.modules.assistantPill;
+                if (c.modules.mediaPill !== undefined) showMediaPill = !!c.modules.mediaPill;
+                if (c.modules.systemTray !== undefined) showSystemTray = !!c.modules.systemTray;
+                if (c.modules.floatingWindows !== undefined) floatingWindowsEnabled = !!c.modules.floatingWindows;
+                if (c.modules.today !== undefined) {
+                    if (typeof c.modules.today === "object" && c.modules.today !== null && c.modules.today.enabled !== undefined) {
+                        todayEnabled = !!c.modules.today.enabled;
+                    } else if (typeof c.modules.today === "boolean") {
+                        todayEnabled = c.modules.today;
+                    }
+                }
+                if (c.modules.notifications !== undefined) {
+                    if (typeof c.modules.notifications === "object" && c.modules.notifications !== null && c.modules.notifications.enabled !== undefined) {
+                        notificationsEnabled = !!c.modules.notifications.enabled;
+                    } else if (typeof c.modules.notifications === "boolean") {
+                        notificationsEnabled = c.modules.notifications;
+                    }
+                }
+                if (c.modules.widgets && typeof c.modules.widgets === "object") {
+                    if (c.modules.widgets.enabled !== undefined) {
+                        widgetsEnabled = !!c.modules.widgets.enabled;
+                    }
+                    if (Array.isArray(c.modules.widgets.pages) && c.modules.widgets.pages.length > 0) {
+                        widgetPages = c.modules.widgets.pages;
+                    }
+                    if (c.modules.widgets.wrap !== undefined) {
+                        widgetsWrap = !!c.modules.widgets.wrap;
+                    }
+                }
+                if (c.modules.screenCorners && typeof c.modules.screenCorners === "object" && c.modules.screenCorners.enabled !== undefined) {
+                    screenCornersEnabled = !!c.modules.screenCorners.enabled;
+                }
+            }
+            if (c.widgets && typeof c.widgets === "object") {
+                if (c.widgets.wrap !== undefined) widgetsWrap = !!c.widgets.wrap;
+                if (c.widgets.desktop && typeof c.widgets.desktop === "object" && c.widgets.desktop.enabled !== undefined) {
+                    widgetsDesktopEnabled = !!c.widgets.desktop.enabled;
+                }
+                if (c.widgets.desktopItems && typeof c.widgets.desktopItems === "object" && c.widgets.desktopItems.enabled !== undefined) {
+                    desktopIconsEnabled = !!c.widgets.desktopItems.enabled;
+                }
+                if (c.widgets.tab && typeof c.widgets.tab === "object" && c.widgets.tab.enabled !== undefined) {
+                    widgetsTabEnabled = !!c.widgets.tab.enabled;
+                }
+                if (c.widgets.calendar && typeof c.widgets.calendar === "object" && Array.isArray(c.widgets.calendar.sources)) {
+                    widgetCalendarSources = c.widgets.calendar.sources;
+                }
+            }
+            console.log("QS_DEBUG [Config]", "loaded dock=" + dockEnabled, "pinned=" + pinnedApps.length);
+        } catch (e) {
+            console.warn("[ConfigService] Failed to parse config.json:", e);
+        }
+    }
+
+    function _saveConfig() {
+        const data = {
+            uiScale: root.uiScale,
+            weatherLocation: root.weatherLocation,
+            barMonitors: root.barMonitors,
+            appearance: { parallax: root.parallax, drawerThemed: root.drawerThemed, glass: root.shellGlass, lockScreen: root.lockLook },
+            dock: {
+                enabled: root.dockEnabled,
+                iconShape: root.dockIconShape,
+                themedIcons: root.dockThemedIcons,
+                pinned: root.pinnedApps
+            },
+            widgets: {
+                desktop: { enabled: root.widgetsDesktopEnabled },
+                desktopItems: { enabled: root.desktopIconsEnabled },
+                tab: { enabled: root.widgetsTabEnabled },
+                calendar: { sources: root.widgetCalendarSources }
+            },
+            modules: {
+                desktopWidget: root.showDesktopWidget,
+                searchPill: root.showSearchPill,
+                assistantPill: root.showAssistantPill,
+                mediaPill: root.showMediaPill,
+                systemTray: root.showSystemTray,
+                today: { enabled: root.todayEnabled },
+                notifications: { enabled: root.notificationsEnabled },
+                screenCorners: { enabled: root.screenCornersEnabled },
+                floatingWindows: root.floatingWindowsEnabled,
+                widgets: {
+                    enabled: root.widgetsEnabled,
+                    pages: root.widgetPages,
+                    wrap: root.widgetsWrap
+                }
+            }
+        };
+        _pendingWrite = JSON.stringify(data, null, 2) + "\n";
+        mkdirProc.running = false;
+        mkdirProc.running = true;
+    }
+
+    function setUiScale(scale) {
+        const clamped = Math.max(0.75, Math.min(1.5, Math.round(scale * 100) / 100));
+        if (clamped === uiScale) return;
+        uiScale = clamped;
+        _saveConfig();
+    }
+
+    function setWeatherLocation(loc) {
+        const clean = (loc || "").trim();
+        weatherLocation = clean;
+        _saveConfig();
+    }
+
+    function setDockEnabled(enabled) {
+        dockEnabled = !!enabled;
+        _saveConfig();
+    }
+
+    function setDockIconShape(shape) {
+        if (shape !== "rounded" && shape !== "circle" && shape !== "squircle") return;
+        dockIconShape = shape;
+        _saveConfig();
+        console.log("QS_DEBUG [Config]", "dockIconShape=" + shape);
+    }
+
+    function setShellGlass(value) {
+        if (!Number.isFinite(value)) return;
+        shellGlass = Math.max(0, Math.min(1, Math.round(value * 100) / 100));
+        _saveConfig();
+    }
+
+    function setDockThemedIcons(enabled) {
+        dockThemedIcons = !!enabled;
+        _saveConfig();
+        console.log("QS_DEBUG [Config]", "dockThemedIcons=" + dockThemedIcons);
+    }
+
+    function setWidgetPages(pages) {
+        if (!Array.isArray(pages)) return;
+        const clean = [];
+        for (let i = 0; i < pages.length; i++) {
+            const id = ("" + pages[i]).trim();
+            if (id && clean.indexOf(id) === -1) clean.push(id);
+        }
+        widgetPages = clean;
+        _saveConfig();
+        console.log("QS_DEBUG [Config]", "widgetPages=" + JSON.stringify(widgetPages));
+    }
+
+    function addWidgetPage(id) {
+        const cleanId = ("" + (id || "")).trim();
+        if (!cleanId) return;
+        const next = (widgetPages || []).slice();
+        if (next.indexOf(cleanId) !== -1) return;
+        next.push(cleanId);
+        setWidgetPages(next);
+    }
+
+    function removeWidgetPage(id) {
+        const cleanId = ("" + (id || "")).trim();
+        const next = (widgetPages || []).slice();
+        const idx = next.indexOf(cleanId);
+        if (idx < 0) return;
+        next.splice(idx, 1);
+        setWidgetPages(next);
+    }
+
+    function moveWidgetPage(fromIdx, toIdx) {
+        const next = (widgetPages || []).slice();
+        if (fromIdx < 0 || fromIdx >= next.length || toIdx < 0 || toIdx >= next.length || fromIdx === toIdx) return;
+        const item = next.splice(fromIdx, 1)[0];
+        next.splice(toIdx, 0, item);
+        setWidgetPages(next);
+    }
+
+    function setModuleFlag(key, enabled) {
+        const v = !!enabled;
+        if (key === "desktopWidget") showDesktopWidget = v;
+        else if (key === "searchPill") showSearchPill = v;
+        else if (key === "assistantPill") showAssistantPill = v;
+        else if (key === "mediaPill") showMediaPill = v;
+        else if (key === "systemTray") showSystemTray = v;
+        else if (key === "today") todayEnabled = v;
+        else if (key === "notifications") {
+            notificationsEnabled = v;
+            if (!v) ShellState.closeNotificationsPanel();
+        }
+        else if (key === "widgets") widgetsEnabled = v;
+        else if (key === "widgetsDesktop") widgetsDesktopEnabled = v;
+        else if (key === "desktopIcons") desktopIconsEnabled = v;
+        else if (key === "widgetsTab") widgetsTabEnabled = v;
+        else if (key === "floatingWindows") {
+            floatingWindowsEnabled = v;
+            Quickshell.execDetached(["python3", root.homeDir + "/.config/quickshell/pixel/scripts/set-floating-windows.py", v ? "on" : "off"]);
+        }
+        _saveConfig();
+        console.log("QS_DEBUG [Config]", "module=" + key, "enabled=" + v);
+    }
+
+    function toggleBarMonitor(name) {
+        if (!name) return;
+        const next = (barMonitors || []).slice();
+        const idx = next.indexOf(name);
+        if (idx >= 0) next.splice(idx, 1);
+        else next.push(name);
+        barMonitors = next;
+        _saveConfig();
+    }
+
+    function clearBarMonitors() {
+        barMonitors = [];
+        _saveConfig();
+    }
+
+    function resetDefaults() {
+        uiScale = 1.0;
+        weatherLocation = "";
+        barMonitors = [];
+        dockEnabled = true;
+        dockIconShape = "circle";
+        dockThemedIcons = true;
+        parallax = false;
+        drawerThemed = false;
+        lockLook = lockDefaults;
+        shellGlass = 0;
+        pinnedApps = ["kitty", "firefox", "org.kde.dolphin", "code-oss", "discord"];
+        showDesktopWidget = true;
+        showSearchPill = true;
+        showAssistantPill = true;
+        showMediaPill = true;
+        showSystemTray = true;
+        todayEnabled = true;
+        notificationsEnabled = true;
+        _saveConfig();
+        console.log("QS_DEBUG [Config]", "resetDefaults");
+    }
+
+    function _writeDefault() {
+        _saveConfig();
+    }
+
+    function _canonicalAppId(appOrId) {
+        if (!appOrId) return "";
+        const raw = typeof appOrId === "string" ? appOrId : (appOrId.id || appOrId.name || "");
+        return ("" + raw).trim().replace(/\.desktop$/i, "");
+    }
+
+    function pinnedIndex(appOrId) {
+        const key = _canonicalAppId(appOrId).toLowerCase();
+        if (!key) return -1;
+        const list = pinnedApps || [];
+        for (let i = 0; i < list.length; i++) {
+            const cur = _canonicalAppId(list[i]).toLowerCase();
+            if (cur === key) return i;
+        }
+        return -1;
+    }
+
+    function isPinned(appOrId) {
+        return pinnedIndex(appOrId) !== -1;
+    }
+
+    function pinApp(appOrId) {
+        const id = _canonicalAppId(appOrId);
+        if (!id || isPinned(id)) return false;
+        const next = (pinnedApps || []).slice();
+        if (next.length >= Theme.dockMaxPinned) return false;
+        next.push(id);
+        pinnedApps = next;
+        _saveConfig();
+        console.log("QS_DEBUG [Config]", "pinned=" + id, "count=" + pinnedApps.length);
+        return true;
+    }
+
+    function unpinApp(appOrId) {
+        const idx = pinnedIndex(appOrId);
+        if (idx < 0) return false;
+        const next = (pinnedApps || []).slice();
+        const removed = next.splice(idx, 1);
+        pinnedApps = next;
+        _saveConfig();
+        console.log("QS_DEBUG [Config]", "unpinned=" + removed[0], "count=" + pinnedApps.length);
+        return true;
+    }
+
+    function togglePin(appOrId) {
+        if (isPinned(appOrId)) return unpinApp(appOrId);
+        return pinApp(appOrId);
+    }
+
+    function movePinnedApp(fromIndex, toIndex) {
+        const list = (pinnedApps || []).slice();
+        if (fromIndex < 0 || fromIndex >= list.length || toIndex < 0 || toIndex >= list.length || fromIndex === toIndex) return false;
+        const item = list.splice(fromIndex, 1)[0];
+        list.splice(toIndex, 0, item);
+        pinnedApps = list;
+        _saveConfig();
+        console.log("QS_DEBUG [Config]", "moved=" + item, "to=" + toIndex);
+        return true;
+    }
+
+    property string _pendingWrite: ""
+
+    Process {
+        id: mkdirProc
+        command: ["mkdir", "-p", root.configDir]
+        onExited: (code, status) => {
+            if (code === 0 && root._pendingWrite !== "") {
+                configFile.setText(root._pendingWrite);
+                root._pendingWrite = "";
+            }
+        }
+    }
+
+    FileView {
+        id: configFile
+        path: root.configPath
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: root._applyJson(text())
+        onLoadFailed: err => {
+            root._writeDefault();
+        }
+    }
+}

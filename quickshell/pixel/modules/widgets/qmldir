@@ -1,0 +1,25 @@
+module pixel.modules.widgets
+WidgetSpec 1.0 WidgetSpec.qml
+singleton WidgetRegistry 1.0 WidgetRegistry.qml
+singleton WidgetsService 1.0 WidgetsService.qml
+WidgetCard 1.0 WidgetCard.qml
+WidgetGlanceCard 1.0 WidgetGlanceCard.qml
+WidgetBase 1.0 WidgetBase.qml
+WidgetInstanceHost 1.0 WidgetInstanceHost.qml
+WidgetsTabPanel 1.0 WidgetsTabPanel.qml
+WidgetsDesktopLayer 1.0 WidgetsDesktopLayer.qml
+WidgetContextMenu 1.0 WidgetContextMenu.qml
+WidgetGallery 1.0 WidgetGallery.qml
+MediaPlayerPanel 1.0 MediaPlayerPanel.qml
+MediaSeekBar 1.0 MediaSeekBar.qml
+catalog/DummyWidget 1.0 catalog/DummyWidget.qml
+catalog/AtAGlanceWidget 1.0 catalog/AtAGlanceWidget.qml
+catalog/ClockWidget 1.0 catalog/ClockWidget.qml
+catalog/WeatherWidget 1.0 catalog/WeatherWidget.qml
+catalog/BatteryPowerWidget 1.0 catalog/BatteryPowerWidget.qml
+catalog/SystemWidget 1.0 catalog/SystemWidget.qml
+catalog/CalendarWidget 1.0 catalog/CalendarWidget.qml
+catalog/TasksWidget 1.0 catalog/TasksWidget.qml
+catalog/NotesWidget 1.0 catalog/NotesWidget.qml
+catalog/TimerStopwatchWidget 1.0 catalog/TimerStopwatchWidget.qml
+catalog/MediaWidget 1.0 catalog/MediaWidget.qml

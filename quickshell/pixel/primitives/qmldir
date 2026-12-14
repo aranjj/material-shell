@@ -1,0 +1,10 @@
+module pixel.primitives
+Icon 1.0 Icon.qml
+StateLayer 1.0 StateLayer.qml
+Pill 1.0 Pill.qml
+Tile 1.0 Tile.qml
+Slider 1.0 Slider.qml
+Chip 1.0 Chip.qml
+Card 1.0 Card.qml
+HyprlandLogo 1.0 HyprlandLogo.qml
+DistroLogo 1.0 DistroLogo.qml

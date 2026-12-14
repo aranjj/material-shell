@@ -1,0 +1,36 @@
+module pixel.components
+TopBar 1.0 TopBar.qml
+DetailPageHeader 1.0 DetailPageHeader.qml
+QuickSettingsWifiPage 1.0 QuickSettingsWifiPage.qml
+QuickSettingsBluetoothPage 1.0 QuickSettingsBluetoothPage.qml
+QuickSettingsAudioPage 1.0 QuickSettingsAudioPage.qml
+QuickSettingsNotificationsPage 1.0 QuickSettingsNotificationsPage.qml
+QuickSettingsPanel 1.0 QuickSettingsPanel.qml
+NotificationOsdToast 1.0 NotificationOsdToast.qml
+LauncherPill 1.0 LauncherPill.qml
+Dock 1.0 Dock.qml
+DesktopWidget 1.0 DesktopWidget.qml
+WallpaperPicker 1.0 WallpaperPicker.qml
+AssistantPanel 1.0 AssistantPanel.qml
+SystemMenuPanel 1.0 SystemMenuPanel.qml
+SettingsPanel 1.0 SettingsPanel.qml
+TodayCard 1.0 TodayCard.qml
+NotificationList 1.0 NotificationList.qml
+LiveWidgetPill 1.0 LiveWidgetPill.qml
+PillMetric 1.0 PillMetric.qml
+LiveWidgetsPanel 1.0 LiveWidgetsPanel.qml
+ClipboardPanel 1.0 ClipboardPanel.qml
+EmojiPickerPanel 1.0 EmojiPickerPanel.qml
+ScreenshotPanel 1.0 ScreenshotPanel.qml
+PolkitPanel 1.0 PolkitPanel.qml
+LockScreenPanel 1.0 LockScreenPanel.qml
+LockScreenView 1.0 LockScreenView.qml
+ScreenCorners 1.0 ScreenCorners.qml
+OverviewPanel 1.0 OverviewPanel.qml
+
+ScreenshotPreview 1.0 ScreenshotPreview.qml
+
+AgentConnectionSettings 1.0 AgentConnectionSettings.qml
+AppDrawer 1.0 AppDrawer.qml
+MediaCard 1.0 MediaCard.qml
+LockOptions 1.0 LockOptions.qml
