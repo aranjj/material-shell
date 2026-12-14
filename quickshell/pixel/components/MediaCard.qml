@@ -207,6 +207,8 @@ Rectangle {
         anchors.margins: Theme.spaceMd
         spacing: Theme.spaceXs
 
+        Item { Layout.fillHeight: true }
+
         RowLayout {
             Layout.fillWidth: true
             spacing: Theme.spaceSm
