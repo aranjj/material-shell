@@ -43,6 +43,7 @@ PACMAN_PKGS=(
     brightnessctl networkmanager bluez bluez-utils power-profiles-daemon
     hypridle hyprsunset hyprpicker wf-recorder tesseract zbar grim slurp wl-clipboard
     cliphist libqalculate jq python python-pillow zenity wtype inter-font
+    fd libnm python-gobject python-dbus xorg-xcursorgen
     adw-gtk-theme breeze-gtk
 )
 
