@@ -102,3 +102,16 @@ hl.bind("SHIFT + Print",               hl.dsp.exec_cmd("/home/aran/.config/quick
 hl.bind(mainMod .. " + Print",         hl.dsp.exec_cmd("/home/aran/.config/quickshell/scripts/screenshot.sh window"))
 hl.bind(mainMod .. " + SHIFT + Print", hl.dsp.exec_cmd("/home/aran/.config/quickshell/scripts/screenshot.sh region"))
 hl.bind(mainMod .. " + ALT + S",       hl.dsp.exec_cmd("qs ipc -p /home/aran/.config/quickshell/shell.qml call screenshot toolbar"))
+
+-- App drawer: release Super alone, or swipe vertically with three fingers.
+local drawer = "qs ipc -p /home/aran/.config/quickshell/shell.qml call appdrawer "
+for _, key in ipairs({ "Super_L", "Super_R" }) do
+    hl.bind("SUPER + " .. key, hl.dsp.exec_cmd(drawer .. "toggle"), { release = true, description = "Toggle app drawer" })
+end
+for direction, command in pairs({ up = "open", down = "close" }) do
+    hl.gesture({
+        fingers = 3,
+        direction = direction,
+        action = function() hl.dispatch(hl.dsp.exec_cmd(drawer .. command)) end,
+    })
+end
