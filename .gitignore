@@ -1,0 +1,14 @@
+# Runtime / generated state & caches
+**/__pycache__/
+*.pyc
+*.pyo
+*.tmp
+*.bak
+*.bad
+*.before-*
+.DS_Store
+
+# Generated symlink / runtime theme & state files
+quickshell/theme/colors.toml
+hypr/colors.conf
+hypr/titlebar-colors.lua
