@@ -44,6 +44,8 @@ elif action in ('activate', 'restore-latest'):
                 dispatch('hl.dsp.window.tag({tag=' + json.dumps('-' + tag) + ',window=' + selector + '})')
         dispatch('hl.dsp.window.move({workspace=' + json.dumps(original) + ',follow=true,window=' + selector + '})')
     dispatch('hl.dsp.focus({window=' + selector + '})')
+    if window.get('floating'):
+        dispatch('hl.dsp.window.alter_zorder({mode="top",window=' + selector + '})')
 elif action == 'maximize':
     dispatch('hl.dsp.window.fullscreen({mode="maximized",action="toggle",window=' + selector + '})')
 elif action == 'close':
