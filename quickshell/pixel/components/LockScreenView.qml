@@ -492,7 +492,9 @@ Item {
             iconName: "tune"
             implicitWidth: Theme.dp(54)
             implicitHeight: implicitWidth
-            color: Theme.glassSurfaceContainerHigh
+            color: Theme.islandFill
+            border.width: Theme.borderOutline
+            border.color: Theme.islandEdge
             onActivated: {
                 const open = !root.editing;
                 root.returnToClock();
@@ -508,7 +510,9 @@ Item {
         visible: !root.editing && !root.authenticating && !root.exitRequested && (!root.unlockRevealed || root.width > unlockArea.width + Theme.dp(190))
         implicitWidth: Theme.dp(54)
         implicitHeight: implicitWidth
-        color: Theme.glassSurfaceContainerHigh
+        color: Theme.islandFill
+        border.width: Theme.borderOutline
+        border.color: Theme.islandEdge
         iconName: "power_settings_new"
         onActivated: {
             const open = !root.confirmSleep;
@@ -522,6 +526,10 @@ Item {
         anchors.rightMargin: parent.width * 0.03
         anchors.bottom: parent.bottom
         anchors.bottomMargin: parent.height * 0.04 + Theme.dp(68)
+        fillColor: Theme.islandFill
+        contentColor: Theme.onSurface
+        border.width: Theme.borderOutline
+        border.color: Theme.islandEdge
         label: "Suspend"
         icon: "bedtime"
         onClicked: { root.returnToClock(); SystemInfoService.sleepSystem(); }

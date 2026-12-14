@@ -12,7 +12,9 @@ Rectangle {
     signal done()
     implicitHeight: lockOptions.implicitHeight + Theme.spaceLg * 2
     radius: Theme.radiusCard
-    color: Theme.surfaceContainer
+    color: Theme.glassSurfaceContainer
+    border.width: Theme.borderOutline
+    border.color: Theme.glassBorder
     ColumnLayout {
         id: lockOptions
         anchors.fill: parent
