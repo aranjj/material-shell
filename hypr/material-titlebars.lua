@@ -35,6 +35,7 @@ hl.config({ plugin = { hyprbars = {
 hl.window_rule({name="pixel-tiled-no-titlebar", match={float=false}, ["hyprbars:no_bar"]=true})
 -- Follow each app's decoration mode so client-drawn headers never get a second bar.
 hl.window_rule({name="pixel-client-decorations", match={float=true}, ["hyprbars:no_bar"]="csd"})
+hl.window_rule({name="pixel-firefox-titlebar", match={class="^(firefox|firefox-esr|firefox-developer-edition|librewolf)$", float=true}, ["hyprbars:no_bar"]=false})
 for _, button in ipairs({
     {"ff625a", "5c1712", "close", "×"},
     {"ffbd44", "5b3900", "minimize", "−"},
