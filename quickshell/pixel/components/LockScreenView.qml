@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Effects
 import Quickshell.Widgets
 import Quickshell.Io
 import "../modules/widgets"
@@ -119,6 +120,31 @@ Item {
         visible: source !== "" && status === Image.Ready
         scale: root.revealed ? 1 : 1.055
         Behavior on scale { NumberAnimation { duration: root.exitRequested ? 280 : 850; easing.type: Easing.OutCubic } }
+    }
+    Image {
+        id: frostSource
+        readonly property real ratio: 0.25
+        width: Math.max(1, root.width * ratio)
+        height: Math.max(1, root.height * ratio)
+        source: Theme.glassIntensity > 0 && WallpaperService.currentWallpaper ? "file://" + WallpaperService.currentWallpaper : ""
+        sourceSize.width: Math.ceil(width)
+        sourceSize.height: Math.ceil(height)
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: true
+        visible: false
+        clip: true
+        layer.enabled: status === Image.Ready
+    }
+    MultiEffect {
+        id: frost
+        anchors.fill: frostSource
+        visible: false
+        source: frostSource
+        autoPaddingEnabled: false
+        blurEnabled: frostSource.status === Image.Ready && Theme.glassIntensity > 0
+        blurMax: 16
+        blur: Theme.glassIntensity * 0.8
+        layer.enabled: blurEnabled
     }
     Rectangle {
         anchors.fill: parent
@@ -256,14 +282,18 @@ Item {
                 }
             }
             Rectangle {
+                id: alertPill
                 visible: root.hasAlerts && !root.unlockRevealed
                 x: root.centered ? (parent.width - width) / 2 : 0
                 width: Math.min(details.width, alertRow.implicitWidth + Theme.spaceLg * 2)
                 height: Theme.dp(40)
                 radius: height / 2
-                color: Theme.islandFill
-                border.width: Theme.borderOutline
-                border.color: Theme.islandEdge
+                color: Theme.colorTransparent
+                GlassSurface {
+                    radius: alertPill.radius
+                    sampleX: glance.x + details.x + alertPill.x
+                    sampleY: glance.y + details.y + alertPill.y
+                }
                 Row {
                     id: alertRow
                     anchors.centerIn: parent
@@ -308,9 +338,12 @@ Item {
         width: Math.min(root.contentWidth, Theme.widgetCellWidth * 4 + Theme.widgetCellGap * 3)
         height: Theme.widgetCellHeight * 2 + Theme.widgetCellGap
         radius: Theme.dp(28)
-        color: Theme.islandFill
-        border.width: Theme.borderOutline
-        border.color: Theme.islandEdge
+        color: Theme.colorTransparent
+        GlassSurface {
+            radius: mediaCard.radius
+            sampleX: mediaCard.x
+            sampleY: mediaCard.y
+        }
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: Theme.dp(18)
@@ -445,12 +478,17 @@ Item {
             Text { id: errorText; anchors.centerIn: parent; width: parent.width - Theme.spaceLg * 2; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter; text: root.errorMessage; color: Theme.onErrorContainer; font.family: Theme.fontUi; font.pixelSize: Theme.fontBody }
         }
         Rectangle {
+            id: passwordBox
             width: parent.width
             height: Theme.dp(52)
             radius: height / 2
-            color: Theme.islandFill
-            border.width: Theme.borderOutline
-            border.color: passwordField.activeFocus ? Theme.primary : Theme.islandEdge
+            color: Theme.colorTransparent
+            GlassSurface {
+                radius: passwordBox.radius
+                sampleX: unlockArea.x + passwordBox.x
+                sampleY: unlockArea.y + passwordBox.y
+                edgeColor: passwordField.activeFocus ? Theme.primary : Theme.islandEdge
+            }
             RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: Theme.spaceMd
@@ -489,18 +527,23 @@ Item {
     }
 
     Row {
+        id: tuneRow
         anchors.left: parent.left
         anchors.leftMargin: parent.width * 0.03
         anchors.bottom: parent.bottom
         anchors.bottomMargin: parent.height * 0.04
         visible: !root.authenticating && !root.exitRequested && (!root.unlockRevealed || root.width > unlockArea.width + Theme.dp(190))
         MediaControl {
+            id: tuneBtn
             iconName: "tune"
             implicitWidth: Theme.dp(54)
             implicitHeight: implicitWidth
-            color: Theme.islandFill
-            border.width: Theme.borderOutline
-            border.color: Theme.islandEdge
+            color: Theme.colorTransparent
+            GlassSurface {
+                radius: tuneBtn.radius
+                sampleX: tuneRow.x + tuneBtn.x
+                sampleY: tuneRow.y + tuneBtn.y
+            }
             onActivated: {
                 const open = !root.editing;
                 root.returnToClock();
@@ -509,6 +552,7 @@ Item {
         }
     }
     MediaControl {
+        id: powerBtn
         anchors.right: parent.right
         anchors.rightMargin: parent.width * 0.03
         anchors.bottom: parent.bottom
@@ -516,9 +560,12 @@ Item {
         visible: !root.editing && !root.authenticating && !root.exitRequested && (!root.unlockRevealed || root.width > unlockArea.width + Theme.dp(190))
         implicitWidth: Theme.dp(54)
         implicitHeight: implicitWidth
-        color: Theme.islandFill
-        border.width: Theme.borderOutline
-        border.color: Theme.islandEdge
+        color: Theme.colorTransparent
+        GlassSurface {
+            radius: powerBtn.radius
+            sampleX: powerBtn.x
+            sampleY: powerBtn.y
+        }
         iconName: "power_settings_new"
         onActivated: {
             const open = !root.confirmSleep;
@@ -527,15 +574,19 @@ Item {
         }
     }
     Pill {
+        id: suspendPill
         visible: root.confirmSleep
         anchors.right: parent.right
         anchors.rightMargin: parent.width * 0.03
         anchors.bottom: parent.bottom
         anchors.bottomMargin: parent.height * 0.04 + Theme.dp(68)
-        fillColor: Theme.islandFill
+        fillColor: Theme.colorTransparent
         contentColor: Theme.onSurface
-        border.width: Theme.borderOutline
-        border.color: Theme.islandEdge
+        GlassSurface {
+            radius: suspendPill.radius
+            sampleX: suspendPill.x
+            sampleY: suspendPill.y
+        }
         label: "Suspend"
         icon: "bedtime"
         onClicked: { root.returnToClock(); SystemInfoService.sleepSystem(); }
@@ -556,6 +607,44 @@ Item {
             look: root.look
             onChanged: (key, value) => root.look = Object.assign({}, root.look, { [key]: value })
             onDone: root.returnToClock()
+        }
+    }
+
+    component GlassSurface: Item {
+        id: gs
+        property real radius: 0
+        property real sampleX: 0
+        property real sampleY: 0
+        property color fillColor: Theme.islandFill
+        property color edgeColor: Theme.islandEdge
+        property int edgeWidth: Theme.borderOutline
+        anchors.fill: parent
+        z: -1
+
+        ClippingRectangle {
+            anchors.fill: parent
+            radius: gs.radius
+            color: Theme.colorTransparent
+            visible: frost.blurEnabled
+            ShaderEffectSource {
+                anchors.fill: parent
+                sourceItem: frost
+                smooth: true
+                sourceRect: Qt.rect(
+                    Math.max(0, gs.sampleX) * frostSource.ratio,
+                    Math.max(0, gs.sampleY) * frostSource.ratio,
+                    gs.width * frostSource.ratio,
+                    gs.height * frostSource.ratio
+                )
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: gs.radius
+            color: gs.fillColor
+            border.width: gs.edgeWidth
+            border.color: gs.edgeColor
         }
     }
 
