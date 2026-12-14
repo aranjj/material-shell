@@ -140,6 +140,12 @@ Rectangle {
         else if (window && window.wayland) window.wayland.activate();
     }
 
+    function _isMinimizedWindow(t) {
+        if (!t) return false;
+        const ws = t.workspace || (t.lastIpcObject && t.lastIpcObject.workspace);
+        return Boolean(ws && ("" + (ws.name || "")) === "special:pixel-minimized");
+    }
+
     function _isSpecialWorkspace(t) {
         if (!t) return false;
         const ws = t.workspace || (t.lastIpcObject && t.lastIpcObject.workspace);
@@ -221,6 +227,32 @@ Rectangle {
         }
         for (let i = 0; i < unpinned.length; i++) {
             out.push(unpinned[i]);
+        }
+
+        // Append macOS-style minimized windows section from special:pixel-minimized
+        const minimized = [];
+        for (let i = 0; i < toplevels.length && minimized.length < Theme.dockMaxUnpinned; i++) {
+            const t = toplevels[i];
+            if (!t || !_isMinimizedWindow(t)) continue;
+            const cls = _toplevelClass(t);
+            const resolved = cls ? LauncherService.findApp(cls) : null;
+            minimized.push({
+                kind: "minimized",
+                pinned: false,
+                pinIdx: -1,
+                pinId: resolved ? (resolved.id || cls) : cls,
+                app: resolved,
+                title: (t.title && t.title.trim()) ? t.title : ((resolved && resolved.name) ? resolved.name : (cls || "Minimized window")),
+                appName: (resolved && resolved.name) ? resolved.name : cls,
+                iconName: (resolved && resolved.icon) ? resolved.icon : (cls || "application-x-executable"),
+                runningWindow: t
+            });
+        }
+        if (out.length > 0 && minimized.length > 0) {
+            out.push({ kind: "divider" });
+        }
+        for (let i = 0; i < minimized.length; i++) {
+            out.push(minimized[i]);
         }
 
         return out;
@@ -388,11 +420,12 @@ Rectangle {
                 required property int index
 
                 readonly property bool isDivider: modelData.kind === "divider"
-                readonly property bool isPinned: !isDivider && !!modelData.pinned
+                readonly property bool isMinimized: !isDivider && modelData.kind === "minimized"
+                readonly property bool isPinned: !isDivider && !isMinimized && !!modelData.pinned
                 readonly property int pinIdx: isPinned ? modelData.pinIdx : -1
                 readonly property bool isDraggingThis: isPinned && root.dragPinIdx === pinIdx
                 readonly property var runningWindow: (!isDivider && modelData.runningWindow) ? modelData.runningWindow : null
-                readonly property bool isRunning: runningWindow !== null
+                readonly property bool isRunning: !isMinimized && runningWindow !== null
                 readonly property bool isFocused: isRunning && Hyprland.activeToplevel === runningWindow
 
                 z: isDraggingThis ? 10 : 0
@@ -434,11 +467,16 @@ Rectangle {
 
                         width: Theme.dockButtonSize
                         height: Theme.dockButtonSize
-                        radius: ConfigService.dockIconShape === "rounded" ? Theme.dp(10) : ConfigService.dockIconShape === "squircle" ? Theme.dockSquircleRadius : Theme.dockCircleRadius
-                        color: !ConfigService.dockThemedIcons ? Theme.colorTransparent
+                        radius: slotItem.isMinimized ? Theme.dp(12)
+                              : ConfigService.dockIconShape === "rounded" ? Theme.dp(10)
+                              : ConfigService.dockIconShape === "squircle" ? Theme.dockSquircleRadius : Theme.dockCircleRadius
+                        color: slotItem.isMinimized ? Theme.surfaceContainerHighest
+                               : !ConfigService.dockThemedIcons ? Theme.colorTransparent
                                : slotItem.isFocused ? Theme.primaryContainer : Theme.islandInset
-                        border.width: ConfigService.dockThemedIcons && slotItem.isFocused ? Theme.borderOutline : 0
-                        border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.52)
+                        border.width: slotItem.isMinimized ? Theme.borderOutline
+                                    : (ConfigService.dockThemedIcons && slotItem.isFocused ? Theme.borderOutline : 0)
+                        border.color: slotItem.isMinimized ? Theme.outlineVariant
+                                    : Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.52)
                         Behavior on color { ColorAnimation { duration: Theme.durationState } }
                         activeFocusOnTab: true
                         x: {
@@ -517,6 +555,28 @@ Rectangle {
                             layerColor: ConfigService.dockThemedIcons ? Theme.onPrimaryContainer : Theme.onSurface
                         }
 
+                        // Minimized window corner badge
+                        Rectangle {
+                            visible: slotItem.isMinimized
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            anchors.rightMargin: Theme.dp(2)
+                            anchors.bottomMargin: Theme.dp(2)
+                            width: Theme.dp(16)
+                            height: Theme.dp(16)
+                            radius: height / 2
+                            color: Theme.secondaryContainer
+                            border.width: Theme.borderOutline
+                            border.color: Theme.surfaceContainer
+
+                            Icon {
+                                anchors.centerIn: parent
+                                name: "open_in_full"
+                                size: Theme.dp(10)
+                                iconColor: Theme.onSecondaryContainer
+                            }
+                        }
+
                         // Per-app unread notification count badge
                         Rectangle {
                             readonly property int count: slotItem.isDivider ? 0 : root.notificationCountForItem(slotItem.modelData)
@@ -557,7 +617,9 @@ Rectangle {
                                 if (!root.menuTargetItem && root.dragPinIdx < 0) {
                                     root.hoverTargetItem = appBtn;
                                     root.hoverLabel = slotItem.modelData.title || "";
-                                    root.hoverSublabel = slotItem.isRunning
+                                    root.hoverSublabel = slotItem.isMinimized
+                                        ? ((slotItem.modelData.appName ? slotItem.modelData.appName + " · " : "") + "Minimized · Click to restore")
+                                        : slotItem.isRunning
                                         ? (slotItem.modelData.pinned ? "Running · Pinned" : "Running")
                                         : "Pinned";
                                 }
@@ -737,8 +799,9 @@ Rectangle {
         id: dockContextMenu
         readonly property var d: root.menuData
         readonly property bool isPinned: d ? ConfigService.isPinned(d.pinId) : false
+        readonly property bool isMinimized: Boolean(d && d.kind === "minimized")
         readonly property bool hasApp: d && d.app !== null && d.app !== undefined
-        readonly property var desktopActions: (hasApp && d.app.actions) ? d.app.actions : []
+        readonly property var desktopActions: (!isMinimized && hasApp && d.app.actions) ? d.app.actions : []
         readonly property bool isRunning: d && d.runningWindow !== null && d.runningWindow !== undefined
 
         property real anchorCenterX: 0
@@ -845,8 +908,23 @@ Rectangle {
                     elide: Text.ElideRight
                 }
 
+                // Restore Minimized Window
+                DockMenuRow {
+                    visible: dockContextMenu.isMinimized
+                    rowIcon: "open_in_full"
+                    rowLabel: "Restore window"
+                    highlighted: true
+                    onTriggered: {
+                        if (dockContextMenu.d && dockContextMenu.d.runningWindow) {
+                            root.activateWindow(dockContextMenu.d.runningWindow);
+                        }
+                        root.closeContextMenu();
+                    }
+                }
+
                 // New Window (Exec of the desktop entry)
                 DockMenuRow {
+                    visible: !dockContextMenu.isMinimized
                     rowIcon: "open_in_new"
                     rowLabel: "New window"
                     rowEnabled: dockContextMenu.hasApp
@@ -879,6 +957,7 @@ Rectangle {
 
                 // Pin / Unpin to Dock
                 DockMenuRow {
+                    visible: !dockContextMenu.isMinimized
                     rowIcon: dockContextMenu.isPinned ? "keep_off" : "push_pin"
                     rowLabel: dockContextMenu.isPinned ? "Unpin" : "Pin"
                     highlighted: !dockContextMenu.isPinned
