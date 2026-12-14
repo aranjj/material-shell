@@ -43,4 +43,19 @@ A Material You desktop shell for **Hyprland (Wayland)** built on **Quickshell (Q
 - `kitty/` — Kitty terminal config and Matugen palette include
 - `xdg-desktop-portal/` — Portal configuration for Hyprland
 - `Preview/` — Screenshots of the running shell
-- `install.sh` — Setup script for deploying configs to `~/.config/`
+- `install.sh` — Interactive/CLI installer (`./install.sh --deps`)
+
+## Installation
+
+```bash
+git clone https://github.com/aranjj/Material-Shell.git
+cd Material-Shell
+./install.sh --deps
+```
+
+Options:
+- `-d, --deps` — Install missing Arch/CachyOS & AUR packages (`quickshell`, `matugen-bin`, `awww-git`, `hyprlua`, `ttf-material-symbols-rounded`, etc.)
+- `-y, --yes` — Run non-interactively
+- `-l, --link` — Symlink modules into `~/.config/` instead of copying
+- `-n, --no-backup` — Skip backing up existing `~/.config/` folders
+- `--dry-run` — Preview actions without modifying files
