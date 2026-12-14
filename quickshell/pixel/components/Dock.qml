@@ -140,10 +140,21 @@ Rectangle {
         else if (window && window.wayland) window.wayland.activate();
     }
 
+    function _isSpecialWorkspace(t) {
+        if (!t) return false;
+        const ws = t.workspace || (t.lastIpcObject && t.lastIpcObject.workspace);
+        if (!ws) return false;
+        const wsId = Number(ws.id);
+        const wsName = "" + (ws.name || "");
+        return (!isNaN(wsId) && wsId < 0) || wsName.indexOf("special:") === 0;
+    }
+
     function matchingToplevel(app) {
         const list = Hyprland.toplevels.values || [];
         for (let i = 0; i < list.length; i++) {
-            if (_matchesApp(list[i], app)) return list[i];
+            const t = list[i];
+            if (!t || _isSpecialWorkspace(t)) continue;
+            if (_matchesApp(t, app)) return t;
         }
         return null;
     }
@@ -177,7 +188,7 @@ Rectangle {
 
         for (let i = 0; i < toplevels.length && unpinned.length < Theme.dockMaxUnpinned; i++) {
             const t = toplevels[i];
-            if (!t) continue;
+            if (!t || _isSpecialWorkspace(t)) continue;
             const cls = _toplevelClass(t);
             const clsKey = cls.toLowerCase();
             if (!clsKey || seenClasses[clsKey]) continue;
