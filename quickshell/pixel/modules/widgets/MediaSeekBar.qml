@@ -9,15 +9,23 @@ Item {
     property bool seekEnabled: true
     property color trackColor: Theme.outlineVariant
     property real trackOpacity: Theme.alphaOutlineBorder * 1.6
+    property bool dragging: false
+    property real dragRatio: 0
 
     readonly property real inset: Math.min(Theme.spaceXs, width / 2)
     readonly property real span: Math.max(0, width - 2 * inset)
-    readonly property real played: span * Math.max(0, Math.min(1, MediaService.progress))
-    readonly property bool moving: visible && animatePlayback && MediaService.playing && played > 0
+    readonly property real effectiveProgress: dragging ? dragRatio : Math.max(0, Math.min(1, MediaService.progress))
+    readonly property real played: span * effectiveProgress
+    readonly property bool moving: visible && animatePlayback && MediaService.playing && !dragging && played > 0
 
-    function seek(x) {
+    function ratioForX(x) {
+        if (span <= 0) return 0;
+        return Math.max(0, Math.min(1, (x - inset) / span));
+    }
+
+    function seek(x, force) {
         if (span > 0)
-            MediaService.seekRatio(Math.max(0, Math.min(1, (x - inset) / span)));
+            MediaService.seekRatio(ratioForX(x), !!force);
     }
 
     Canvas {
@@ -107,11 +115,50 @@ Item {
         visible: root.span > 0
     }
 
+    Timer {
+        id: dragSeekTimer
+        interval: 60
+        repeat: false
+        onTriggered: {
+            if (root.dragging) MediaService.seekRatio(root.dragRatio, true);
+        }
+    }
+
+    Timer {
+        id: settleTimer
+        interval: 180
+        repeat: false
+        onTriggered: root.dragging = false
+    }
+
     MouseArea {
+        id: seekMouse
         anchors.fill: parent
         enabled: root.seekEnabled && MediaService.canSeek
-        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-        onPressed: mouse => root.seek(mouse.x)
-        onPositionChanged: mouse => { if (pressed) root.seek(mouse.x); }
+        hoverEnabled: true
+        preventStealing: true
+        cursorShape: enabled ? (pressed ? Qt.ClosedHandCursor : Qt.PointingHandCursor) : Qt.ArrowCursor
+        onPressed: mouse => {
+            settleTimer.stop();
+            root.dragging = true;
+            root.dragRatio = root.ratioForX(mouse.x);
+            MediaService.seekRatio(root.dragRatio, true);
+        }
+        onPositionChanged: mouse => {
+            if (!pressed) return;
+            root.dragRatio = root.ratioForX(mouse.x);
+            if (!dragSeekTimer.running) dragSeekTimer.start();
+        }
+        onReleased: mouse => {
+            dragSeekTimer.stop();
+            root.dragRatio = root.ratioForX(mouse.x);
+            MediaService.seekRatio(root.dragRatio, true);
+            settleTimer.restart();
+        }
+        onCanceled: {
+            dragSeekTimer.stop();
+            settleTimer.stop();
+            root.dragging = false;
+        }
     }
 }

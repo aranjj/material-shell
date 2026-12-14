@@ -433,6 +433,17 @@ Scope {
                             }
                         }
 
+                        // Right-click context menu (below WidgetInstanceHost so child hover cursors stay crisp)
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: !desktopWin.editMode
+                            acceptedButtons: Qt.RightButton
+                            onClicked: mouse => {
+                                const pt = desktopSlot.mapToItem(desktopWin.contentItem, mouse.x, mouse.y);
+                                ShellState.openWidgetMenu(desktopSlot.instance.id, desktopWin.screenName, pt.x, pt.y);
+                            }
+                        }
+
                         WidgetInstanceHost {
                             anchors.fill: parent
                             instanceData: desktopSlot.instance
@@ -457,17 +468,6 @@ Scope {
                                 color: resizeGrip.valid ? Theme.onPrimaryContainer : Theme.onErrorContainer
                                 font.family: Theme.fontUi
                                 font.pixelSize: Theme.fontLabel
-                            }
-                        }
-
-                        // Right-click context menu in normal or edit mode
-                        MouseArea {
-                            anchors.fill: parent
-                            enabled: !desktopWin.editMode
-                            acceptedButtons: Qt.RightButton
-                            onClicked: mouse => {
-                                const pt = desktopSlot.mapToItem(desktopWin.contentItem, mouse.x, mouse.y);
-                                ShellState.openWidgetMenu(desktopSlot.instance.id, desktopWin.screenName, pt.x, pt.y);
                             }
                         }
 

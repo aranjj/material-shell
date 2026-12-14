@@ -70,7 +70,7 @@ Rectangle {
     MouseArea {
         anchors.fill: parent
         enabled: root.openOnBody && root.interactive && MediaService.hasPlayer
-        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+        cursorShape: Qt.ArrowCursor
         onClicked: ShellState.openMediaPlayer()
     }
 
@@ -500,10 +500,13 @@ Rectangle {
         Layout.preferredWidth: buttonSize
         Layout.preferredHeight: buttonSize
         radius: emphasized && MediaService.playing ? Theme.radiusArt : height / 2
-        color: emphasized ? Theme.primary : Theme.surfaceContainerHighest
+        color: emphasized
+            ? (buttonMouse.containsMouse && button.usable ? Qt.tint(Theme.primary, Qt.rgba(1, 1, 1, 0.12)) : Theme.primary)
+            : (buttonMouse.containsMouse && button.usable ? Theme.surfaceContainerHigh : Theme.surfaceContainerHighest)
         opacity: usable ? 1 : Theme.alphaDisabled
         activeFocusOnTab: usable || activeFocus
         Behavior on radius { NumberAnimation { duration: Theme.durationState; easing.type: Theme.easingEnter } }
+        Behavior on color { ColorAnimation { duration: Theme.durationState } }
         Icon {
             anchors.centerIn: parent
             name: button.iconName
@@ -512,10 +515,11 @@ Rectangle {
             iconColor: button.emphasized ? Theme.onPrimary : Theme.onSurface
         }
         MouseArea {
+            id: buttonMouse
             anchors.fill: parent
             enabled: button.usable
             hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
+            cursorShape: button.usable ? Qt.PointingHandCursor : Qt.ArrowCursor
             onClicked: button.activated()
         }
         Keys.onReturnPressed: event => { if (button.usable) { event.accepted = true; button.activated(); } }

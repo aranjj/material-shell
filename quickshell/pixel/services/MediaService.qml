@@ -203,11 +203,11 @@ Singleton {
         console.log("QS_DEBUG [Media]", "previous");
     }
 
-    function seekRatio(ratio) {
+    function seekRatio(ratio, force) {
         if (!activePlayer || !canSeek) return;
         const target = Math.max(0, Math.min(1, ratio)) * length;
         const now = Date.now();
-        if (_lastSeekPlayer === timelinePlayer && Math.abs(target - _lastSeekTarget) < 0.5 && now - _lastSeekAt < 700) return;
+        if (!force && _lastSeekPlayer === timelinePlayer && Math.abs(target - _lastSeekTarget) < 0.25 && now - _lastSeekAt < 60) return;
         _lastSeekPlayer = timelinePlayer;
         _lastSeekTarget = target;
         _lastSeekAt = now;
