@@ -86,9 +86,9 @@ PanelWindow {
             width: (root.showOsd ? Theme.toastWidth : Theme.dp(390))
             height: (root.showOsd ? osdRow.implicitHeight : notifCol.implicitHeight) + Theme.spaceLg * 2
             radius: Theme.radiusCard
-            color: Theme.surfaceContainer
+            color: Theme.islandFill
             border.width: Theme.borderOutline
-            border.color: Theme.glassBorder
+            border.color: Theme.islandEdge
             opacity: root.animOpen ? 1.0 : 0.0
 
             Behavior on opacity {
