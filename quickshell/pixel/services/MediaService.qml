@@ -13,6 +13,9 @@ Singleton {
     property real _lastSeekTarget: -1
     property double _lastSeekAt: 0
     property var _lastSeekPlayer: null
+    property string _cachedTrackKey: ""
+    property real _cachedPosition: 0
+    property real _cachedLength: 0
 
     function acquirePosition() { positionSubscriberCount += 1; }
     function releasePosition() { if (positionSubscriberCount > 0) positionSubscriberCount -= 1; }
@@ -86,9 +89,21 @@ Singleton {
         return match ? match[1] : "";
     }
 
+    readonly property string activeTrackKey: activePlayer
+        ? JSON.stringify([activePlayer.dbusName, trackName(activePlayer), activePlayer.trackArtist || "", artUrl])
+        : ""
+
+    onActiveTrackKeyChanged: {
+        if (activeTrackKey !== _cachedTrackKey) {
+            _cachedTrackKey = activeTrackKey;
+            _cachedPosition = 0;
+            _cachedLength = 0;
+        }
+    }
+
     // Plasma exposes artwork and controls, but its position and length may
     // span several songs. A position difference is not a change of source.
-    readonly property var timelinePlayer: {
+    readonly property var _matchedTimelinePlayer: {
         const selected = activePlayer;
         if (!selected || !String(selected.dbusName).includes("plasma-browser-integration"))
             return selected || null;
@@ -96,34 +111,25 @@ Singleton {
         const video = videoId(url);
         const name = trackName(selected);
         const music = /^https?:\/\/music\.youtube\.com\//i.test(url);
-        // Do not use a browser page title as a song identifier.
         if (music && !name) return null;
         let match = null;
-        let waiting = false;
         for (const candidate of players) {
             if (!candidate || !/firefox|chromium|chrome|brave/i.test(candidate.dbusName)) continue;
             const other = sourceUrl(candidate);
             const sameSite = music && /^https?:\/\/music\.youtube\.com\//i.test(other);
             if (!url || (url !== other && !sameSite && !(video && video === videoId(other)))) continue;
-            if (sameSite && video && videoId(other) && video !== videoId(other)) {
-                waiting = true;
-                continue;
-            }
+            if (sameSite && video && videoId(other) && video !== videoId(other)) continue;
             const otherName = trackName(candidate);
-            if (music && name !== otherName) {
-                waiting = true;
-                continue;
-            }
+            if (music && name !== otherName) continue;
             if (!music && name && otherName && name !== otherName && !video) continue;
-            if (!candidate.lengthSupported || !candidate.positionSupported || !(candidate.length > 0)) {
-                waiting = true;
-                continue;
-            }
+            if (!candidate.lengthSupported || !candidate.positionSupported || !(candidate.length > 0)) continue;
             if (!match || (match.playbackState !== selected.playbackState
                     && candidate.playbackState === selected.playbackState)) match = candidate;
         }
-        return match || (waiting ? null : selected);
+        return match;
     }
+
+    readonly property var timelinePlayer: _matchedTimelinePlayer || (activePlayer && activePlayer.lengthSupported && activePlayer.positionSupported && activePlayer.length > 0 ? activePlayer : null)
 
     // Some players reuse their MPRIS track path. Include the title so the
     // seek guard and refresh follow the actual song, even on those players.
@@ -134,14 +140,40 @@ Singleton {
         return JSON.stringify([player.dbusName, player.metadata?.["mpris:trackid"],
                                videoId(url) || url, trackName(player)]);
     }
-    readonly property real position: {
+
+    readonly property real _liveLength: timelinePlayer?.lengthSupported
+        ? Math.max(0, Number(timelinePlayer.length) || 0) : 0
+    readonly property real _livePosition: {
         const player = timelinePlayer;
         if (!player?.positionSupported) return 0;
         const current = Math.max(0, Number(player.position) || 0);
-        return length > 0 ? Math.min(current, length) : current;
+        return _liveLength > 0 ? Math.min(current, _liveLength) : current;
     }
-    readonly property real length: timelinePlayer?.lengthSupported
-        ? Math.max(0, Number(timelinePlayer.length) || 0) : 0
+
+    // Freeze the accurate per-track length/position when paused if the browser drops title/metadata.
+    readonly property bool _useFrozenPausedTimeline: !playing && _cachedTrackKey === activeTrackKey && _cachedLength > 0 && !_matchedTimelinePlayer
+
+    on_LivePositionChanged: {
+        if (_liveLength > 0 && (playing || _matchedTimelinePlayer || _cachedTrackKey !== activeTrackKey || _cachedLength <= 0)) {
+            _cachedTrackKey = activeTrackKey;
+            _cachedLength = _liveLength;
+            if (_livePosition > 0 || playing) _cachedPosition = _livePosition;
+        }
+    }
+    on_LiveLengthChanged: {
+        if (_liveLength > 0 && (playing || _matchedTimelinePlayer || _cachedLength <= 0)) {
+            _cachedTrackKey = activeTrackKey;
+            _cachedLength = _liveLength;
+        }
+    }
+
+    readonly property real length: _useFrozenPausedTimeline ? _cachedLength : _liveLength
+    readonly property real position: {
+        if (_useFrozenPausedTimeline) return _cachedPosition;
+        if (!playing && _cachedTrackKey === activeTrackKey && _liveLength > 0 && _livePosition === 0 && _cachedPosition > 1)
+            return Math.min(_cachedPosition, _liveLength);
+        return length > 0 ? Math.min(_livePosition, length) : _livePosition;
+    }
     readonly property real progress: length > 0 ? Math.max(0, Math.min(1, position / length)) : 0
     readonly property bool canGoNext: activePlayer ? activePlayer.canGoNext : false
     readonly property bool canGoPrevious: activePlayer ? activePlayer.canGoPrevious : false
@@ -212,6 +244,10 @@ Singleton {
         _lastSeekTarget = target;
         _lastSeekAt = now;
         timelinePlayer.position = target;
+        if (_cachedTrackKey === activeTrackKey && length > 0) {
+            _cachedPosition = target;
+            _cachedLength = length;
+        }
         console.log("QS_DEBUG [Media]", "seek=" + Math.round(target) + "s");
     }
 
