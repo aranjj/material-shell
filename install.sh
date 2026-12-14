@@ -41,7 +41,7 @@ MODULES=("quickshell" "hypr" "matugen" "kitty" "xdg-desktop-portal")
 PACMAN_PKGS=(
     hyprland kitty pipewire wireplumber playerctl cava pavucontrol libcanberra
     brightnessctl networkmanager bluez bluez-utils power-profiles-daemon
-    hyprsunset hyprpicker wf-recorder tesseract zbar grim slurp wl-clipboard
+    hypridle hyprsunset hyprpicker wf-recorder tesseract zbar grim slurp wl-clipboard
     cliphist libqalculate jq python python-pillow zenity wtype inter-font
     adw-gtk-theme breeze-gtk
 )

@@ -157,7 +157,8 @@ Singleton {
 
     function sleepSystem() {
         console.log("QS_DEBUG [SystemInfo]", "action=sleep");
-        Quickshell.execDetached(["systemctl", "suspend"]);
+        lockRequested();
+        Quickshell.execDetached(["sh", "-c", "sleep 0.25; systemctl suspend"]);
     }
 
     function restartSystem() {

@@ -10,6 +10,9 @@ hl.on("hyprland.start", function()
     -- Quickshell Desktop Environment Shell
     hl.exec_cmd("quickshell -p /home/aran/.config/quickshell/shell.qml")
 
+    -- Idle & Lock Daemon
+    hl.exec_cmd("hypridle")
+
     -- Clipboard Persist & Watchers
     hl.exec_cmd("wl-clip-persist --clipboard regular")
     hl.exec_cmd("wl-paste --type text --watch /home/aran/.config/quickshell/scripts/clipboard-watcher.sh text")
