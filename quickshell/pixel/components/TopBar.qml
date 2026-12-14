@@ -1135,7 +1135,7 @@ Variants {
 
                             Icon {
                                 name: {
-                                    if (BatteryService.charging) return "battery_charging_full";
+                                    if (BatteryService.plugged) return "battery_charging_full";
                                     if (BatteryService.low) return "battery_alert";
                                     if (BatteryService.percentage >= 90) return "battery_full";
                                     if (BatteryService.percentage >= 60) return "battery_5_bar";
@@ -1144,7 +1144,7 @@ Variants {
                                 }
                                 filled: true
                                 size: Theme.iconMd
-                                iconColor: BatteryService.low ? Theme.error : (BatteryService.charging ? Theme.primary : Theme.onSurface)
+                                iconColor: BatteryService.low ? Theme.error : (BatteryService.plugged ? Theme.primary : Theme.onSurface)
                             }
 
                             Text {

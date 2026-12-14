@@ -161,11 +161,11 @@ Rectangle {
             }
             return {
                 id: "power",
-                icon: BatteryService.charging ? "battery_charging_full" : "battery_std",
+                icon: BatteryService.plugged ? "battery_charging_full" : "battery_std",
                 artUrl: "",
                 bgColor: BatteryService.low ? Theme.errorContainer : Theme.primaryContainer,
                 fgColor: BatteryService.low ? Theme.onErrorContainer : Theme.onPrimaryContainer,
-                line1: BatteryService.present ? (BatteryService.percentage + "% · " + (BatteryService.charging ? "Charging" : "Battery")) : "Power",
+                line1: BatteryService.present ? (BatteryService.percentage + "% · " + BatteryService.stateText) : "Power",
                 line2: rem ? (rem + (PowerProfileService.available ? (" · " + PowerProfileService.profile) : "")) : (PowerProfileService.available ? PowerProfileService.profile : "Power status")
             };
         }

@@ -15,10 +15,10 @@ WidgetBase {
     readonly property var deviceRows: {
         const rows = [{
             name: "Laptop",
-            icon: BatteryService.charging ? "battery_charging_full" : "laptop",
+            icon: BatteryService.plugged ? "battery_charging_full" : "laptop",
             percentage: BatteryService.present ? BatteryService.percentage : -1,
             status: BatteryService.present ? BatteryService.stateText : "AC power",
-            charging: BatteryService.charging,
+            charging: BatteryService.plugged,
             low: BatteryService.low
         }];
         const devices = BluetoothService.devices || [];
@@ -74,7 +74,7 @@ WidgetBase {
                     iconColor: card.fgColor
                 }
                 Rectangle {
-                    visible: BatteryService.charging
+                    visible: BatteryService.plugged
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
                     width: Theme.dp(22)

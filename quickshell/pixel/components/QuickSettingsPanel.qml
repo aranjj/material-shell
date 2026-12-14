@@ -232,10 +232,10 @@ PanelWindow {
 
                                     Icon {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        name: BatteryService.charging ? "battery_charging_full" : "battery_std"
+                                        name: BatteryService.plugged ? "battery_charging_full" : "battery_std"
                                         filled: true
                                         size: Theme.iconSm
-                                        iconColor: BatteryService.low ? Theme.onErrorContainer : (BatteryService.charging ? Theme.primary : Theme.onSurfaceVariant)
+                                        iconColor: BatteryService.low ? Theme.onErrorContainer : (BatteryService.plugged ? Theme.primary : Theme.onSurfaceVariant)
                                     }
 
                                     Text {
@@ -249,7 +249,8 @@ PanelWindow {
                                                 return base + " · " + (h > 0 ? (h + "h " + m + "m") : (m + "m"));
                                             }
                                             if (BatteryService.charging) return base + " · Charging";
-                                            if (BatteryService.fullyCharged) return base + " · Full";
+                                            if (BatteryService.fullyCharged) return base + (BatteryService.plugged ? " · Plugged in" : " · Full");
+                                            if (BatteryService.plugged) return base + " · Plugged in";
                                             return base;
                                         }
                                         color: BatteryService.low ? Theme.onErrorContainer : Theme.onSurfaceVariant

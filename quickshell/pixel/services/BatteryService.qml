@@ -24,8 +24,8 @@ Singleton {
     readonly property string stateText: {
         if (!present) return "No Battery";
         if (charging) return "Charging";
-        if (fullyCharged) return "Full";
-        if (plugged) return "Plugged In";
+        if (fullyCharged) return plugged ? "Full · Plugged in" : "Full";
+        if (plugged) return "Plugged in";
         return "Discharging";
     }
 
