@@ -17,6 +17,9 @@ PanelWindow {
     property string query: ""
     property string section: "all"
     property var pinMenuApp: null
+    onPinMenuAppChanged: if (pinMenuApp === null && isOpen) Qt.callLater(() => searchInput.forceActiveFocus())
+    property int selectedIndex: 0
+    property bool navigatingGrid: false
 
     readonly property var allApps: {
         const apps = (LauncherService.allApplications || []).filter(app => app && app.name);
@@ -61,7 +64,30 @@ PanelWindow {
         }
         return apps;
     }
-    onVisibleAppsChanged: if (appGrid) appGrid.positionViewAtBeginning()
+    onVisibleAppsChanged: {
+        selectedIndex = 0;
+        navigatingGrid = false;
+        if (appGrid) appGrid.positionViewAtBeginning();
+    }
+
+    function moveSelection(delta) {
+        const count = visibleApps.length;
+        if (count <= 0) {
+            selectedIndex = 0;
+            return;
+        }
+        navigatingGrid = true;
+        const next = Math.max(0, Math.min(count - 1, selectedIndex + delta));
+        if (next !== selectedIndex) {
+            selectedIndex = next;
+        }
+        if (appGrid) appGrid.positionViewAtIndex(selectedIndex, GridView.Contain);
+    }
+
+    function launchSelected() {
+        const app = visibleApps[selectedIndex] || visibleApps[0];
+        if (app) launch(app);
+    }
 
     function launch(app) {
         if (!app) return;
@@ -82,6 +108,8 @@ PanelWindow {
             query = "";
             section = "all";
             pinMenuApp = null;
+            selectedIndex = 0;
+            navigatingGrid = false;
             panelShown = true;
             animOpen = true;
             Qt.callLater(() => searchInput.forceActiveFocus());
@@ -92,7 +120,7 @@ PanelWindow {
     }
     Timer {
         id: exitTimer
-        interval: Theme.durationPanel
+        interval: Theme.durationPanelExit
         onTriggered: if (!root.isOpen) root.panelShown = false
     }
 
@@ -122,10 +150,10 @@ PanelWindow {
         width: Math.min(Theme.dp(640), parent.width - Theme.spaceXl * 2)
         height: Math.min(Theme.dp(700), parent.height - Theme.dockTotalHeight - Theme.spaceXl * 3)
         transformOrigin: Item.Bottom
-        scale: root.animOpen ? 1 : 0.94
+        scale: root.animOpen ? 1 : Theme.panelEnterScale
         opacity: root.animOpen ? 1 : 0
-        Behavior on scale { NumberAnimation { duration: Theme.durationPanel; easing.type: Theme.easingEnter } }
-        Behavior on opacity { NumberAnimation { duration: Theme.durationPanel } }
+        Behavior on scale { PanelMotion { opening: root.animOpen } }
+        Behavior on opacity { PanelMotion { opening: root.animOpen } }
         Rectangle {
             anchors.fill: parent
             radius: Theme.dp(32)
@@ -163,6 +191,9 @@ PanelWindow {
                         spacing: Theme.spaceMd
                         Icon { name: "search"; size: Theme.iconLg; iconColor: Theme.onSurfaceVariant }
                         TextInput {
+                            cursorDelegate: AccentCaret {}
+                            selectionColor: Theme.primary
+                            selectedTextColor: Theme.onPrimary
                             id: searchInput
                             Layout.fillWidth: true
                             Layout.fillHeight: true
@@ -171,9 +202,33 @@ PanelWindow {
                             font.pixelSize: Theme.fontBody
                             color: Theme.onSurface
                             text: root.query
-                            onTextChanged: root.query = text
-                            Keys.onEscapePressed: event => { event.accepted = true; ShellState.closePanel(); }
-                            Keys.onReturnPressed: event => { event.accepted = true; root.launch(root.visibleApps[0]); }
+                            onTextChanged: {
+                                root.query = text;
+                                root.selectedIndex = 0;
+                                root.navigatingGrid = false;
+                            }
+                            Keys.onPressed: event => {
+                                if (event.key === Qt.Key_Escape) {
+                                    event.accepted = true;
+                                    if (root.pinMenuApp !== null) root.pinMenuApp = null;
+                                    else ShellState.closePanel();
+                                } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                    event.accepted = true;
+                                    root.launchSelected();
+                                } else if (event.key === Qt.Key_Down) {
+                                    event.accepted = true;
+                                    root.moveSelection(appGrid.columns);
+                                } else if (event.key === Qt.Key_Up) {
+                                    event.accepted = true;
+                                    root.moveSelection(-appGrid.columns);
+                                } else if (event.key === Qt.Key_Right && (root.navigatingGrid || searchInput.text === "")) {
+                                    event.accepted = true;
+                                    root.moveSelection(1);
+                                } else if (event.key === Qt.Key_Left && (root.navigatingGrid || searchInput.text === "")) {
+                                    event.accepted = true;
+                                    root.moveSelection(-1);
+                                }
+                            }
                             Text {
                                 anchors.fill: parent
                                 visible: !searchInput.text
@@ -228,10 +283,13 @@ PanelWindow {
                             height: appGrid.cellHeight
                             Rectangle {
                                 id: hitSurface
+                                readonly property bool isSelected: root.visibleApps.length > 0 && appCell.index === root.selectedIndex
                                 anchors.fill: parent
                                 anchors.margins: Theme.spaceXs
                                 radius: Theme.dp(20)
-                                color: appMouse.containsMouse ? Theme.surfaceContainerHigh : Theme.colorTransparent
+                                color: isSelected ? Theme.secondaryContainer : (appMouse.containsMouse ? Theme.surfaceContainerHigh : Theme.colorTransparent)
+                                border.width: isSelected ? Theme.borderOutline : 0
+                                border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.55)
                                 scale: appMouse.pressed ? 0.94 : 1
                                 Behavior on color { ColorAnimation { duration: Theme.durationState } }
                                 Behavior on scale { NumberAnimation { duration: Theme.durationState; easing.type: Theme.easingEnter } }
@@ -270,7 +328,7 @@ PanelWindow {
                                         horizontalAlignment: Text.AlignHCenter
                                         elide: Text.ElideRight
                                         text: appCell.modelData.name || "App"
-                                        color: Theme.onSurface
+                                        color: hitSurface.isSelected ? Theme.onSecondaryContainer : Theme.onSurface
                                         font.family: Theme.fontUi
                                         font.pixelSize: Theme.fontLabel
                                         font.weight: Font.Medium
