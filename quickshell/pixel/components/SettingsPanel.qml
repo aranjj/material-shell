@@ -16,7 +16,8 @@ PanelWindow {
     readonly property bool isOpen: ShellState.activePanel === "settings"
     property bool panelShown: false
     property bool animOpen: false
-    property string activeTab: "appearance" // "appearance" | "modules" | "dock" | "system"
+    property string activeTab: "appearance" // "appearance" | "wallpaper" | "effects" | "lockscreen" | "modules" | "dock" | "system"
+    onActiveTabChanged: bodyFlick.contentY = 0
     property string appFilter: ""
     property bool confirmReset: false
 
@@ -28,7 +29,7 @@ PanelWindow {
             if (root.isOpen) ShellState.closePanel();
         }
         function openTab(tab: string): void {
-            const valid = ["appearance", "modules", "dock", "system"];
+            const valid = ["appearance", "wallpaper", "effects", "lockscreen", "modules", "dock", "system"];
             if (valid.indexOf(tab) !== -1) root.activeTab = tab;
             ShellState.openSettings();
         }
@@ -202,6 +203,9 @@ PanelWindow {
                             Repeater {
                                 model: [
                                     { id: "appearance", label: "Appearance", icon: "palette" },
+                                    { id: "wallpaper", label: "Wallpaper", icon: "wallpaper" },
+                                    { id: "effects", label: "Effects", icon: "auto_awesome" },
+                                    { id: "lockscreen", label: "Lockscreen", icon: "lock" },
                                     { id: "modules", label: "Modules", icon: "widgets" },
                                     { id: "dock", label: "Dock & Bar", icon: "dock_to_bottom" },
                                     { id: "system", label: "Weather & System", icon: "cloud" }
@@ -292,12 +296,15 @@ PanelWindow {
 
                             Text {
                                 Layout.fillWidth: true
-                                text: {
-                                    if (root.activeTab === "appearance") return "Appearance & Theme";
-                                    if (root.activeTab === "modules") return "Shell Modules";
-                                    if (root.activeTab === "dock") return "Dock & Top Bar";
-                                    return "Weather & System";
-                                }
+                                text: ({
+                                    appearance: "Appearance & Theme",
+                                    wallpaper: "Wallpaper & Layouts",
+                                    effects: "Compositor & Effects",
+                                    lockscreen: "Lockscreen",
+                                    modules: "Shell Modules",
+                                    dock: "Dock & Top Bar",
+                                    system: "Weather & System"
+                                })[root.activeTab] || "Shell Settings"
                                 color: Theme.onSurface
                                 font.family: Theme.fontUi
                                 font.pixelSize: Theme.fontTitle
@@ -435,12 +442,114 @@ PanelWindow {
                                         }
                                     }
 
-                                    SettingSwitchRow {
-                                        title: "Accent pointer"
-                                        subtitle: "Match the Hyprland pointer to the wallpaper accent"
-                                        icon: "arrow_selector_tool"
-                                        checked: ConfigService.accentPointer
-                                        onToggled: ConfigService.setAccentPointer(!ConfigService.accentPointer)
+                                    // UI Scale Card
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        implicitHeight: scaleCol.implicitHeight + Theme.spaceMd * 2
+                                        radius: Theme.radiusCard
+                                        color: Theme.surfaceContainerHigh
+
+                                        ColumnLayout {
+                                            id: scaleCol
+                                            anchors.fill: parent
+                                            anchors.margins: Theme.spaceMd
+                                            spacing: Theme.spaceSm
+
+                                            Text {
+                                                text: "UI Scale (" + Math.round(ConfigService.uiScale * 100) + "%)"
+                                                color: Theme.onSurface
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: Theme.fontBody
+                                                font.weight: Theme.weightMedium
+                                            }
+
+                                            Flow {
+                                                Layout.fillWidth: true
+                                                spacing: Theme.spaceSm
+
+                                                Repeater {
+                                                    model: [0.85, 1.0, 1.15, 1.25]
+                                                    delegate: Chip {
+                                                        required property real modelData
+                                                        label: Math.round(modelData * 100) + "%"
+                                                        selected: Math.abs(ConfigService.uiScale - modelData) < 0.02
+                                                        onClicked: ConfigService.setUiScale(modelData)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // ── TAB 1B: WALLPAPER & LAYOUTS ───────────────
+                                ColumnLayout {
+                                    visible: root.activeTab === "wallpaper"
+                                    Layout.fillWidth: true
+                                    spacing: Theme.spaceMd
+
+                                    // Wallpaper & Palette Swatches Card
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        implicitHeight: wallCol.implicitHeight + Theme.spaceMd * 2
+                                        radius: Theme.radiusCard
+                                        color: Theme.surfaceContainerHigh
+
+                                        ColumnLayout {
+                                            id: wallCol
+                                            anchors.fill: parent
+                                            anchors.margins: Theme.spaceMd
+                                            spacing: Theme.spaceMd
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: Theme.spaceMd
+
+                                                ColumnLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 0
+
+                                                    Text {
+                                                        text: "Wallpaper & Matugen Palette"
+                                                        color: Theme.onSurface
+                                                        font.family: Theme.fontUi
+                                                        font.pixelSize: Theme.fontBody
+                                                        font.weight: Theme.weightMedium
+                                                    }
+
+                                                    Text {
+                                                        Layout.fillWidth: true
+                                                        text: WallpaperService.fileName(WallpaperService.currentWallpaper) || WallpaperService.wallpapersDir
+                                                        color: Theme.onSurfaceVariant
+                                                        font.family: Theme.fontUi
+                                                        font.pixelSize: Theme.fontCaption
+                                                        font.weight: Theme.weightRegular
+                                                        elide: Text.ElideRight
+                                                    }
+                                                }
+
+                                                Chip {
+                                                    icon: "wallpaper"
+                                                    label: "Choose"
+                                                    selected: true
+                                                    onClicked: ShellState.toggleWallpaper()
+                                                }
+                                            }
+
+                                            Row {
+                                                spacing: Theme.spaceSm
+
+                                                Repeater {
+                                                    model: [Theme.primary, Theme.primaryContainer, Theme.secondaryContainer, Theme.tertiaryContainer, Theme.surfaceContainerHighest]
+                                                    delegate: Rectangle {
+                                                        required property color modelData
+                                                        width: Theme.gallerySwatchSize
+                                                        height: Theme.gallerySwatchSize
+                                                        radius: height / 2
+                                                        color: modelData
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
 
                                     SettingSwitchRow {
@@ -532,115 +641,13 @@ PanelWindow {
                                             }
                                         }
                                     }
+                                }
 
-                                    LockOptions {
-                                        Layout.fillWidth: true
-                                        look: ConfigService.lockLook
-                                        onChanged: (key, value) => ConfigService.setLockOption(key, value)
-                                    }
-
-                                    // UI Scale Card
-                                    Rectangle {
-                                        Layout.fillWidth: true
-                                        implicitHeight: scaleCol.implicitHeight + Theme.spaceMd * 2
-                                        radius: Theme.radiusCard
-                                        color: Theme.surfaceContainerHigh
-
-                                        ColumnLayout {
-                                            id: scaleCol
-                                            anchors.fill: parent
-                                            anchors.margins: Theme.spaceMd
-                                            spacing: Theme.spaceSm
-
-                                            Text {
-                                                text: "UI Scale (" + Math.round(ConfigService.uiScale * 100) + "%)"
-                                                color: Theme.onSurface
-                                                font.family: Theme.fontUi
-                                                font.pixelSize: Theme.fontBody
-                                                font.weight: Theme.weightMedium
-                                            }
-
-                                            Flow {
-                                                Layout.fillWidth: true
-                                                spacing: Theme.spaceSm
-
-                                                Repeater {
-                                                    model: [0.85, 1.0, 1.15, 1.25]
-                                                    delegate: Chip {
-                                                        required property real modelData
-                                                        label: Math.round(modelData * 100) + "%"
-                                                        selected: Math.abs(ConfigService.uiScale - modelData) < 0.02
-                                                        onClicked: ConfigService.setUiScale(modelData)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    // Wallpaper & Palette Swatches Card
-                                    Rectangle {
-                                        Layout.fillWidth: true
-                                        implicitHeight: wallCol.implicitHeight + Theme.spaceMd * 2
-                                        radius: Theme.radiusCard
-                                        color: Theme.surfaceContainerHigh
-
-                                        ColumnLayout {
-                                            id: wallCol
-                                            anchors.fill: parent
-                                            anchors.margins: Theme.spaceMd
-                                            spacing: Theme.spaceMd
-
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                spacing: Theme.spaceMd
-
-                                                ColumnLayout {
-                                                    Layout.fillWidth: true
-                                                    spacing: 0
-
-                                                    Text {
-                                                        text: "Wallpaper & Matugen Palette"
-                                                        color: Theme.onSurface
-                                                        font.family: Theme.fontUi
-                                                        font.pixelSize: Theme.fontBody
-                                                        font.weight: Theme.weightMedium
-                                                    }
-
-                                                    Text {
-                                                        Layout.fillWidth: true
-                                                        text: WallpaperService.fileName(WallpaperService.currentWallpaper) || WallpaperService.wallpapersDir
-                                                        color: Theme.onSurfaceVariant
-                                                        font.family: Theme.fontUi
-                                                        font.pixelSize: Theme.fontCaption
-                                                        font.weight: Theme.weightRegular
-                                                        elide: Text.ElideRight
-                                                    }
-                                                }
-
-                                                Chip {
-                                                    icon: "wallpaper"
-                                                    label: "Choose"
-                                                    selected: true
-                                                    onClicked: ShellState.toggleWallpaper()
-                                                }
-                                            }
-
-                                            Row {
-                                                spacing: Theme.spaceSm
-
-                                                Repeater {
-                                                    model: [Theme.primary, Theme.primaryContainer, Theme.secondaryContainer, Theme.tertiaryContainer, Theme.surfaceContainerHighest]
-                                                    delegate: Rectangle {
-                                                        required property color modelData
-                                                        width: Theme.gallerySwatchSize
-                                                        height: Theme.gallerySwatchSize
-                                                        radius: height / 2
-                                                        color: modelData
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
+                                // ── TAB 1C: COMPOSITOR & EFFECTS ──────────────
+                                ColumnLayout {
+                                    visible: root.activeTab === "effects"
+                                    Layout.fillWidth: true
+                                    spacing: Theme.spaceMd
 
                                     // Hyprland 0.57 Blur & Shader Card
                                     Rectangle {
@@ -745,18 +752,10 @@ PanelWindow {
                                                 checked: ConfigService.blurPopups
                                                 onToggled: ConfigService.setHyprEffect("blurPopups", !ConfigService.blurPopups)
                                             }
-
-                                            SettingSwitchRow {
-                                                title: "Lockscreen Compositor Blur"
-                                                subtitle: "Native Hyprland blur behind session lock"
-                                                icon: "lock"
-                                                checked: ConfigService.lockscreenBlur
-                                                onToggled: ConfigService.setHyprEffect("lockscreenBlur", !ConfigService.lockscreenBlur)
-                                            }
                                         }
                                     }
 
-                                    // Hyprland 0.57 Window Effects & Cursor Card
+                                    // Hyprland 0.57 Window Effects Card
                                     Rectangle {
                                         Layout.fillWidth: true
                                         implicitHeight: fxCol.implicitHeight + Theme.spaceMd * 2
@@ -820,15 +819,45 @@ PanelWindow {
                                                 checked: ConfigService.glowEnabled
                                                 onToggled: ConfigService.setHyprEffect("glowEnabled", !ConfigService.glowEnabled)
                                             }
-
-                                            SettingSwitchRow {
-                                                title: "Warp Cursor on Monitor Change"
-                                                subtitle: "Move pointer to focused window when switching monitors"
-                                                icon: "mouse"
-                                                checked: ConfigService.warpOnMonitorChange
-                                                onToggled: ConfigService.setHyprEffect("warpOnMonitorChange", !ConfigService.warpOnMonitorChange)
-                                            }
                                         }
+                                    }
+
+                                    // Pointer & Input Card
+                                    SettingSwitchRow {
+                                        title: "Accent pointer"
+                                        subtitle: "Match the Hyprland pointer to the wallpaper accent"
+                                        icon: "arrow_selector_tool"
+                                        checked: ConfigService.accentPointer
+                                        onToggled: ConfigService.setAccentPointer(!ConfigService.accentPointer)
+                                    }
+
+                                    SettingSwitchRow {
+                                        title: "Warp Cursor on Monitor Change"
+                                        subtitle: "Move pointer to focused window when switching monitors"
+                                        icon: "mouse"
+                                        checked: ConfigService.warpOnMonitorChange
+                                        onToggled: ConfigService.setHyprEffect("warpOnMonitorChange", !ConfigService.warpOnMonitorChange)
+                                    }
+                                }
+
+                                // ── TAB 1D: LOCKSCREEN ────────────────────────
+                                ColumnLayout {
+                                    visible: root.activeTab === "lockscreen"
+                                    Layout.fillWidth: true
+                                    spacing: Theme.spaceMd
+
+                                    LockOptions {
+                                        Layout.fillWidth: true
+                                        look: ConfigService.lockLook
+                                        onChanged: (key, value) => ConfigService.setLockOption(key, value)
+                                    }
+
+                                    SettingSwitchRow {
+                                        title: "Lockscreen Compositor Blur"
+                                        subtitle: "Native Hyprland blur behind session lock"
+                                        icon: "lock"
+                                        checked: ConfigService.lockscreenBlur
+                                        onToggled: ConfigService.setHyprEffect("lockscreenBlur", !ConfigService.lockscreenBlur)
                                     }
                                 }
 
