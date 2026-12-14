@@ -16,6 +16,7 @@ Singleton {
     property string calcResult: ""
     property bool calcPending: false
     property var fileResults: [] // [{ path, name, isDir }]
+    property bool filePending: false
     property string fileQuery: ""
     property string _pendingSaveText: ""
 
@@ -62,7 +63,6 @@ Singleton {
         };
         frecencyMap = next;
         _saveFrecency();
-        console.log("QS_DEBUG [Launcher]", "launch=" + app.id, "count=" + next[app.id].count);
     }
 
     function frecencyScore(appId) {
@@ -103,7 +103,7 @@ Singleton {
                 consecutive = 0;
             }
         }
-        return (qi === q.length) ? score : -1;
+        return (qi === q.length) ? Math.min(200, score) : -1;
     }
 
     function searchApps(query, limit) {
@@ -117,14 +117,17 @@ Singleton {
 
             const freq = frecencyScore(app.id);
             if (!q) {
-                results.push({ app: app, score: freq });
+                results.push({ app: app, score: Math.log1p(freq) + (ConfigService.isPinned(app) ? 1 : 0) });
             } else {
                 const nameScore = fuzzyScore(q, app.name || "");
                 const genScore = fuzzyScore(q, app.genericName || "") * 0.6;
                 const idScore = fuzzyScore(q, app.id || "") * 0.7;
-                const best = Math.max(nameScore, genScore, idScore);
+                const initials = (app.name || "").split(/[\s._-]+/).map(word => word.charAt(0)).join("");
+                const acronym = q.length > 1 && initials.toLowerCase() === q.toLowerCase() ? 550 : 0;
+                const keyword = (app.keywords || []).some(k => k.toLowerCase().startsWith(q.toLowerCase())) ? 220 : 0;
+                const best = Math.max(nameScore, genScore, idScore, acronym, keyword);
                 if (best > 0) {
-                    results.push({ app: app, score: best + freq * 15 });
+                    results.push({ app: app, score: best + Math.min(100, Math.log1p(freq) * 18) });
                 }
             }
         }
@@ -170,62 +173,43 @@ Singleton {
     // ── Calculator Mode ("=" prefix via qalc) ────────────────────────────────
     Process {
         id: qalcProc
-        command: ["sh", "-c", ""]
+        property string request: ""
         stdout: StdioCollector {
             onStreamFinished: {
+                if (qalcProc.request !== root.calcQuery) return;
+                const result = text.trim();
+                root.calcResult = /^(error:|warning:)/i.test(result) ? "" : result;
                 root.calcPending = false;
-                root.calcResult = text.trim();
-                console.log("QS_DEBUG [Launcher]", "qalc=" + root.calcQuery, "result=" + root.calcResult);
-            }
-        }
-        onExited: (code, status) => {
-            root.calcPending = false;
-            if (code !== 0 && root.calcResult === "") {
-                root.calcResult = "Invalid expression";
             }
         }
     }
-
     Timer {
         id: calcDebounce
-        interval: 120
-        repeat: false
+        interval: 95
         onTriggered: {
-            if (!root.calcQuery) {
-                root.calcResult = "";
-                root.calcPending = false;
-                return;
-            }
-            qalcProc.running = false;
-            qalcProc.command = ["qalc", "-t", root.calcQuery];
+            if (qalcProc.running) { restart(); return; }
+            qalcProc.request = root.calcQuery;
+            const expr = root.calcQuery.replace(/\s+(to|in)\s+([a-zA-Z]+)$/i, " to -$2");
+            qalcProc.command = ["qalc", "-t", "-m", "650", "--", expr];
             qalcProc.running = true;
         }
     }
-
     function evaluateCalc(expr) {
-        const clean = (expr || "").trim();
-        calcQuery = clean;
-        if (!clean) {
-            calcDebounce.stop();
-            calcResult = "";
-            calcPending = false;
-            return;
-        }
-        calcPending = true;
-        calcDebounce.restart();
+        calcQuery = expr.trim();
+        calcDebounce.stop();
+        calcResult = "";
+        calcPending = !!calcQuery;
+        if (calcPending) calcDebounce.restart();
     }
-
-    function copyCalcResult() {
-        if (!calcResult) return;
-        Quickshell.execDetached(["wl-copy", calcResult]);
-        console.log("QS_DEBUG [Launcher]", "copiedCalc=" + calcResult);
+    function copyText(value) {
+        if (value) Quickshell.execDetached(["wl-copy", "--", value]);
     }
 
     function looksLikeMath(raw) {
         const s = (raw || "").trim();
         if (!s) return false;
         if (s.startsWith("=")) return true;
-        if (/^[\d(\-.].*[+\-*/^%]/.test(s)) return true;
+        if (/^[\d(.-][\d\s().+*/^%,-]*[+*/^%-][\d\s().+*/^%,-]*$/.test(s)) return true;
         if (/^(sqrt|sin|cos|tan|abs|log|ln|pi)\s*\(/i.test(s)) return true;
         if (/^\d+(\.\d+)?\s*[a-zA-Z]+\s+(to|in)\s+[a-zA-Z]+$/i.test(s)) return true;
         return false;
@@ -239,7 +223,32 @@ Singleton {
         } else {
             Quickshell.execDetached(["sh", "-c", clean]);
         }
-        console.log("QS_DEBUG [Launcher]", "exec=" + clean, "term=" + (!!inTerminal));
+    }
+
+    // Infer a browser destination only for HTTP(S), hostnames and local servers.
+    function browserUrl(raw) {
+        const text = raw.trim();
+        if (!text || /[\s\\\u0000-\u001f]/.test(text)) return "";
+        const explicit = /^https?:\/\//i.test(text);
+        const authority = text.replace(/^https?:\/\//i, "").split(/[/?#]/)[0];
+        const parts = authority.match(/^(\[[0-9a-f:.]+\]|[^:]+)(?::(\d{1,5}))?$/i);
+        if (!parts || (parts[2] && Number(parts[2]) > 65535)) return "";
+        const host = parts[1].toLowerCase();
+        const local = host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local");
+        const ipv6 = host.startsWith("[") && host.includes(":");
+        const ipv4 = /^\d+(\.\d+){3}$/.test(host) && host.split(".").every(part => Number(part) < 256);
+        if (!ipv4 && !ipv6) {
+            const labels = host.split(".");
+            if (labels.some(l => !/^[a-z0-9\u00c0-\uffff]([a-z0-9\u00c0-\uffff-]{0,61}[a-z0-9\u00c0-\uffff])?$/i.test(l))) return "";
+            if (!explicit && !local) {
+                const suffix = labels[labels.length-1];
+                if (labels.length < 2 || !/^([a-z\u00c0-\uffff]{2,63}|xn--[a-z0-9-]+)$/i.test(suffix)) return "";
+                if (!host.startsWith("www.") && !/[/?#]/.test(text) && !parts[2] &&
+                    /^(pdf|docx?|xlsx?|pptx?|odt|ods|txt|md|csv|json|qml|js|py|html?|css|xml|sh|lua|conf|ini|yaml|yml|toml|zip|tar|gz|xz|rar|jpe?g|png|gif|webp|svg|mp[34]|mkv|wav|flac|desktop|log)$/i.test(suffix)) return "";
+            }
+        }
+        if (explicit) return text;
+        return (local || ipv4 || ipv6 ? "http://" : "https://") + text;
     }
 
     function searchWeb(queryText) {
@@ -247,65 +256,39 @@ Singleton {
         if (!q) return;
         const url = "https://www.google.com/search?q=" + encodeURIComponent(q);
         Quickshell.execDetached(["xdg-open", url]);
-        console.log("QS_DEBUG [Launcher]", "web=" + q);
     }
 
     Process {
         id: fileProc
-        command: ["sh", "-c", ""]
+        property string request: ""
         stdout: StdioCollector {
             onStreamFinished: {
-                const lines = text.trim().split("\n");
-                const list = [];
-                for (let i = 0; i < lines.length; i++) {
-                    const p = lines[i].trim();
-                    if (!p) continue;
-                    const parts = p.split("/");
-                    list.push({ path: p, name: parts[parts.length - 1] || p });
-                }
-                root.fileResults = list;
+                if (fileProc.request !== root.fileQuery) return;
+                root.fileResults = text.trim() ? JSON.parse(text) : [];
+                root.filePending = false;
             }
         }
     }
-
     Timer {
         id: fileDebounce
-        interval: 120
-        repeat: false
+        interval: 150
         onTriggered: {
-            const raw = root.fileQuery.trim();
-            if (!raw) {
-                root.fileResults = [];
-                return;
-            }
-            const expanded = raw.startsWith("~") ? (root.homeDir + raw.substring(1)) : raw;
-            const lastSlash = expanded.lastIndexOf("/");
-            const baseDir = lastSlash >= 0 ? (expanded.substring(0, lastSlash) || "/") : root.homeDir;
-            const prefix = lastSlash >= 0 ? expanded.substring(lastSlash + 1) : expanded;
-            fileProc.running = false;
-            fileProc.command = [
-                "sh", "-c",
-                "DIR=\"$1\"; PAT=\"$2\"; [ -d \"$DIR\" ] && find \"$DIR\" -maxdepth 1 -iname \"*${PAT}*\" 2>/dev/null | sort | head -n 6 || true",
-                "_", baseDir, prefix
-            ];
+            if (fileProc.running) { restart(); return; }
+            fileProc.request = root.fileQuery;
+            fileProc.command = ["python3", decodeURIComponent(Qt.resolvedUrl("../scripts/launcher-files.py").toString().slice(7)), root.fileQuery];
             fileProc.running = true;
         }
     }
-
     function searchFiles(queryText) {
-        const q = (queryText || "").trim();
-        fileQuery = q;
-        if (!q || (!q.startsWith("/") && !q.startsWith("~"))) {
-            fileDebounce.stop();
-            fileResults = [];
-            return;
-        }
-        fileDebounce.restart();
+        fileDebounce.stop();
+        fileQuery = queryText.trim();
+        fileResults = [];
+        filePending = !!fileQuery;
+        if (filePending) fileDebounce.restart();
     }
 
     function openFile(path) {
         if (!path) return;
         Quickshell.execDetached(["xdg-open", path]);
-        console.log("QS_DEBUG [Launcher]", "openFile=" + path);
     }
 }

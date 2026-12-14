@@ -95,7 +95,7 @@ PanelWindow {
 
     Timer {
         id: exitTimer
-        interval: Theme.durationPanel
+        interval: Theme.durationPanelExit
         repeat: false
         onTriggered: {
             if (!root.isOpen) root.panelShown = false;
@@ -146,8 +146,8 @@ PanelWindow {
         border.color: Theme.glassBorder
         scale: root.animOpen ? 1 : Theme.panelEnterScale
         opacity: root.animOpen ? 1 : 0
-        Behavior on scale { NumberAnimation { duration: Theme.durationPanel; easing.type: Theme.easingEnter } }
-        Behavior on opacity { NumberAnimation { duration: Theme.durationPanel } }
+        Behavior on scale { PanelMotion { opening: root.animOpen } }
+        Behavior on opacity { PanelMotion { opening: root.animOpen } }
         MouseArea { anchors.fill: parent }
         RowLayout {
             id: toolbar

@@ -119,7 +119,7 @@ Item {
         asynchronous: false
         visible: source !== "" && status === Image.Ready
         scale: root.revealed ? 1 : 1.055
-        Behavior on scale { NumberAnimation { duration: root.exitRequested ? 280 : 850; easing.type: Easing.OutCubic } }
+        Behavior on scale { PanelMotion { opening: !root.exitRequested; duration: root.exitRequested ? 280 : 850 } }
     }
     Image {
         id: frostSource
@@ -162,7 +162,7 @@ Item {
             GradientStop { position: 1; color: "transparent" }
         }
         id: veil
-        Behavior on opacity { NumberAnimation { duration: root.exitRequested ? 260 : 510; easing.type: Easing.OutCubic } }
+        Behavior on opacity { PanelMotion { opening: !root.exitRequested; duration: root.exitRequested ? 260 : 510 } }
     }
     MouseArea {
         anchors.fill: parent
@@ -212,9 +212,9 @@ Item {
         opacity: root.clockRevealed ? 1 : 0
         transform: Translate {
             y: root.clockRevealed ? 0 : Theme.dp(28)
-            Behavior on y { NumberAnimation { duration: 560; easing.type: Easing.OutCubic } }
+            Behavior on y { PanelMotion { opening: !root.exitRequested; duration: 560 } }
         }
-        Behavior on y { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
+        Behavior on y { PanelMotion { opening: !root.exitRequested; duration: 420 } }
         Behavior on opacity { NumberAnimation { duration: 320 } }
         Text {
             width: parent.width
@@ -447,10 +447,10 @@ Item {
         scale: root.mediaRevealed ? 1 : 0.94
         transform: Translate {
             y: root.mediaRevealed ? 0 : Theme.dp(22)
-            Behavior on y { NumberAnimation { duration: root.exitRequested ? 210 : 550; easing.type: Easing.OutCubic } }
+            Behavior on y { PanelMotion { opening: !root.exitRequested; duration: root.exitRequested ? 210 : 550 } }
         }
-        Behavior on opacity { NumberAnimation { duration: root.exitRequested ? 210 : 480; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: root.exitRequested ? 250 : 560; easing.type: Easing.OutCubic } }
+        Behavior on opacity { PanelMotion { opening: !root.exitRequested; duration: root.exitRequested ? 210 : 480 } }
+        Behavior on scale { PanelMotion { opening: !root.exitRequested; duration: root.exitRequested ? 250 : 560 } }
     }
 
     Column {
@@ -465,10 +465,10 @@ Item {
         scale: root.unlockRevealed ? 1 : 0.95
         transform: Translate {
             y: root.unlockRevealed ? 0 : Theme.dp(34)
-            Behavior on y { NumberAnimation { duration: root.exitRequested ? 200 : 620; easing.type: Easing.OutCubic } }
+            Behavior on y { PanelMotion { opening: !root.exitRequested; duration: root.exitRequested ? 200 : 620 } }
         }
-        Behavior on opacity { NumberAnimation { duration: root.exitRequested ? 200 : 480; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: root.exitRequested ? 240 : 600; easing.type: Easing.OutCubic } }
+        Behavior on opacity { PanelMotion { opening: !root.exitRequested; duration: root.exitRequested ? 200 : 480 } }
+        Behavior on scale { PanelMotion { opening: !root.exitRequested; duration: root.exitRequested ? 240 : 600 } }
         Rectangle {
             visible: root.errorMessage !== ""
             width: parent.width
@@ -502,6 +502,9 @@ Item {
                     iconColor: Theme.onSurfaceVariant
                 }
                 TextInput {
+                    cursorDelegate: AccentCaret {}
+                    selectionColor: Theme.primary
+                    selectedTextColor: Theme.onPrimary
                     id: passwordField
                     clip: true
                     verticalAlignment: TextInput.AlignVCenter

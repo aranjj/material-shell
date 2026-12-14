@@ -155,6 +155,12 @@ Singleton {
         activePanel = (activePanel === "settings") ? "" : "settings";
     }
 
+    signal settingsTabRequested(string tab)
+    function openSettingsTab(tab) {
+        settingsTabRequested(tab);
+        openSettings();
+    }
+
     function openSettings(screenName) {
         if (screenName) targetScreenName = screenName;
         activePanel = "settings";

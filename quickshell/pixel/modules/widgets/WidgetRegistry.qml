@@ -129,6 +129,35 @@ Singleton {
             componentUrl: Qt.resolvedUrl("catalog/TimerStopwatchWidget.qml")
         },
         {
+            id: "worldclock",
+            name: "World Clock",
+            category: "Time",
+            icon: "public",
+            description: "Compare up to eight time zones. Tap to see more cities.",
+            footprints: ["Card", "Banner", "Large"],
+            defaultFootprint: "Banner",
+            configSchema: [
+                { key: "zones", type: "string", label: "Time zones, separated by commas (up to 8)", default: "Asia/Kolkata, Europe/London, America/New_York, Asia/Tokyo" }
+            ],
+            hasPillSummary: false,
+            componentUrl: Qt.resolvedUrl("catalog/WorldClockWidget.qml")
+        },
+        {
+            id: "memories",
+            name: "Photo Memories",
+            category: "Media",
+            icon: "photo_library",
+            description: "Rotate photos from a local folder. Tap to advance.",
+            footprints: ["Card", "Banner", "Large"],
+            defaultFootprint: "Card",
+            configSchema: [
+                { key: "folder", type: "string", label: "Photo folder", default: "~/Pictures/Wallpapers" },
+                { key: "interval", type: "select", label: "Change every", options: ["30 sec", "5 min", "1 hour"], default: "5 min" }
+            ],
+            hasPillSummary: false,
+            componentUrl: Qt.resolvedUrl("catalog/MemoriesWidget.qml")
+        },
+        {
             id: "media",
             name: "Media Controls",
             description: "MPRIS album art, playback controls, and seekable progress.",

@@ -88,10 +88,7 @@ Scope {
 
             scale: root.menuOpen ? 1.0 : Theme.panelEnterScale
             Behavior on scale {
-                NumberAnimation {
-                    duration: Theme.durationState
-                    easing.type: root.menuOpen ? Theme.easingEnter : Theme.easingExit
-                }
+                PanelMotion { opening: root.menuOpen }
             }
 
             MouseArea {
@@ -473,8 +470,15 @@ Scope {
                     }
                 }
 
+                Loader {
+                    Layout.fillWidth: true
+                    active: root.settingsSpec?.id === "media"
+                    visible: active
+                    sourceComponent: Component { SeekbarSettings {} }
+                }
+
                 Text {
-                    visible: !root.settingsSpec || !root.settingsSpec.configSchema || root.settingsSpec.configSchema.length === 0
+                    visible: root.settingsSpec?.id !== "media" && !root.settingsSpec?.configSchema?.length
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     color: Theme.onSurfaceVariant
@@ -554,14 +558,15 @@ Scope {
                             border.color: strInput.activeFocus ? Theme.primary : Theme.glassBorder
 
                             TextInput {
+                                cursorDelegate: AccentCaret {}
                                 id: strInput
                                 anchors.fill: parent
                                 anchors.leftMargin: Theme.spaceMd
                                 anchors.rightMargin: Theme.spaceMd
                                 verticalAlignment: TextInput.AlignVCenter
                                 color: Theme.onSurface
-                                selectionColor: Theme.primaryContainer
-                                selectedTextColor: Theme.onPrimaryContainer
+                                selectionColor: Theme.primary
+                                selectedTextColor: Theme.onPrimary
                                 font.family: Theme.fontUi
                                 font.pixelSize: Theme.fontLabel
                                 clip: true
@@ -696,14 +701,15 @@ Scope {
                     border.color: renameInput.activeFocus ? Theme.primary : Theme.outlineVariant
 
                     TextInput {
+                        cursorDelegate: AccentCaret {}
                         id: renameInput
                         anchors.fill: parent
                         anchors.leftMargin: Theme.spaceMd
                         anchors.rightMargin: Theme.spaceMd
                         verticalAlignment: Text.AlignVCenter
                         color: Theme.onSurface
-                        selectionColor: Theme.primaryContainer
-                        selectedTextColor: Theme.onPrimaryContainer
+                        selectionColor: Theme.primary
+                        selectedTextColor: Theme.onPrimary
                         font.family: Theme.fontUi
                         font.pixelSize: Theme.fontLabel
                         clip: true

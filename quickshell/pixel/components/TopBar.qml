@@ -3,7 +3,6 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
-import Quickshell.Services.SystemTray
 import Quickshell.Widgets
 import "../theme"
 import "../primitives"
@@ -83,11 +82,12 @@ Variants {
             // ── Left Island: Distro Menu | Workspaces + Active Window ───────
             Rectangle {
                 id: leftIsland
+                readonly property int badgeInset: Theme.dp(5)
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 height: Theme.barIslandHeight
                 width: Math.min(
-                    leftRow.implicitWidth + Theme.dp(5) + Theme.spaceLg,
+                    leftRow.implicitWidth + badgeInset + Theme.spaceLg,
                     Math.max(Theme.barIslandHeight, (parent.width - centerIsland.width) / 2 - Theme.spaceMd)
                 )
                 radius: height / 2
@@ -107,24 +107,22 @@ Variants {
                     id: leftRow
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.left: parent.left
-                    anchors.leftMargin: Theme.dp(5)
-                    spacing: Theme.dp(11)
+                    anchors.leftMargin: leftIsland.badgeInset
+                    spacing: Theme.spaceMd
 
-                    // Quiet menu mark, with a tonal rounded-square interaction surface.
+                    // Concentric with the island cap at every UI scale.
                     Rectangle {
                         id: systemBtn
                         readonly property bool menuOpen: ShellState.activePanel === "systemMenu"
                         readonly property bool hovered: systemMouse.containsMouse
                         readonly property bool pressed: systemMouse.pressed
 
-                        Layout.preferredWidth: Theme.dp(30)
-                        Layout.preferredHeight: Theme.dp(30)
+                        Layout.preferredWidth: leftIsland.height - 2 * leftIsland.badgeInset
+                        Layout.preferredHeight: Layout.preferredWidth
                         Layout.alignment: Qt.AlignVCenter
-                        radius: Theme.dp(11)
-                        color: menuOpen
-                               ? Theme.primary
-                               : Theme.primaryContainer
-                        scale: pressed ? 0.92 : 1.0
+                        radius: menuOpen ? height * 0.35 : height / 2
+                        color: menuOpen ? Theme.primary : Theme.islandInset
+                        scale: pressed ? 0.93 : 1
                         activeFocusOnTab: true
                         Accessible.role: Accessible.Button
                         Accessible.name: "System menu"
@@ -166,12 +164,9 @@ Variants {
 
                         DistroLogo {
                             anchors.centerIn: parent
-                            compact: true
-                            width: Theme.dp(22)
-                            height: Theme.dp(22)
-                            logoColor: systemBtn.menuOpen
-                                       ? Theme.onPrimary
-                                       : Theme.onPrimaryContainer
+                            width: Theme.iconMd
+                            height: width
+                            logoColor: systemBtn.menuOpen ? Theme.onPrimary : Theme.primary
                         }
 
                         MouseArea {
@@ -812,111 +807,11 @@ Variants {
                     }
                 }
 
-                // System tray application icons
-                Rectangle {
+                TrayIsland {
                     id: trayIsland
-                    visible: ConfigService.showSystemTray && SystemTray.items.values.length > 0
+                    host: barWin
+                    rightInset: Theme.barOuterMargin + rightIsland.width + Theme.spaceSm
                     anchors.verticalCenter: parent.verticalCenter
-                    height: Theme.barIslandHeight
-                    width: trayRow.implicitWidth + Theme.spaceMd
-                    radius: height / 2
-                    color: Theme.islandFill
-                    border.width: Theme.borderOutline
-                    border.color: Theme.islandEdge
-
-                    Behavior on width {
-                        NumberAnimation {
-                            duration: Theme.durationState
-                            easing.type: Theme.easingEnter
-                        }
-                    }
-
-                    Row {
-                        id: trayRow
-                        anchors.centerIn: parent
-                        spacing: Theme.dp(2)
-
-                        Repeater {
-                            model: ConfigService.showSystemTray ? SystemTray.items : 0
-
-                            delegate: Rectangle {
-                                id: trayItemBtn
-                                required property SystemTrayItem modelData
-
-                                width: Theme.trayButtonSize
-                                height: Theme.trayButtonSize
-                                radius: height / 2
-                                color: Theme.colorTransparent
-                                activeFocusOnTab: true
-
-                                Keys.onReturnPressed: event => {
-                                    event.accepted = true;
-                                    if (trayItemBtn.modelData.onlyMenu && trayItemBtn.modelData.hasMenu) {
-                                        trayMenuAnchor.open();
-                                    } else {
-                                        trayItemBtn.modelData.activate();
-                                    }
-                                }
-                                Keys.onSpacePressed: event => {
-                                    event.accepted = true;
-                                    if (trayItemBtn.modelData.hasMenu) trayMenuAnchor.open();
-                                    else trayItemBtn.modelData.activate();
-                                }
-
-                                StateLayer {
-                                    radius: trayItemBtn.radius
-                                    hovered: trayMouse.containsMouse
-                                    pressed: trayMouse.pressed
-                                    focused: trayItemBtn.activeFocus
-                                }
-
-                                IconImage {
-                                    anchors.centerIn: parent
-                                    width: Theme.trayIconSize
-                                    height: Theme.trayIconSize
-                                    source: trayItemBtn.modelData.icon
-                                }
-
-                                QsMenuAnchor {
-                                    id: trayMenuAnchor
-                                    menu: trayItemBtn.modelData.menu
-                                    anchor.window: trayItemBtn.QsWindow.window
-                                    anchor.adjustment: PopupAdjustment.Flip
-                                    anchor.onAnchoring: {
-                                        const win = trayItemBtn.QsWindow.window;
-                                        if (!win || !win.contentItem) return;
-                                        const rect = win.contentItem.mapFromItem(
-                                            trayItemBtn, 0, trayItemBtn.height + Theme.spaceXs,
-                                            trayItemBtn.width, trayItemBtn.height
-                                        );
-                                        trayMenuAnchor.anchor.rect = rect;
-                                    }
-                                }
-
-                                MouseArea {
-                                    id: trayMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: mouse => {
-                                        if (mouse.button === Qt.RightButton) {
-                                            if (trayItemBtn.modelData.hasMenu) trayMenuAnchor.open();
-                                        } else if (mouse.button === Qt.MiddleButton) {
-                                            trayItemBtn.modelData.secondaryActivate();
-                                        } else if (trayItemBtn.modelData.onlyMenu && trayItemBtn.modelData.hasMenu) {
-                                            trayMenuAnchor.open();
-                                        } else {
-                                            trayItemBtn.modelData.activate();
-                                        }
-                                    }
-                                    onWheel: wheel => {
-                                        trayItemBtn.modelData.scroll(wheel.angleDelta.y, false);
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
 
                 // Right Island: Wi-Fi, Bluetooth, Volume, Battery

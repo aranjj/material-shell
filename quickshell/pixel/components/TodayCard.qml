@@ -80,7 +80,7 @@ PanelWindow {
 
     Timer {
         id: hideTimer
-        interval: Theme.durationPanel
+        interval: Theme.durationPanelExit
         repeat: false
         onTriggered: {
             if (!root.isOpen) root.panelShown = false;
@@ -155,10 +155,7 @@ PanelWindow {
         height: heightBox.height
 
         Behavior on width {
-            NumberAnimation {
-                duration: Theme.durationPanel
-                easing.type: root.animOpen ? Theme.easingEnter : Theme.easingExit
-            }
+            PanelMotion { opening: root.animOpen }
         }
 
         // Middle height morph container (1 NumberAnimation: height 28 -> content height)
@@ -171,10 +168,7 @@ PanelWindow {
             height: root.animOpen ? expandedContentHeight : Theme.todayCollapsedHeight
 
             Behavior on height {
-                NumberAnimation {
-                    duration: Theme.durationPanel
-                    easing.type: root.animOpen ? Theme.easingEnter : Theme.easingExit
-                }
+                PanelMotion { opening: root.animOpen }
             }
 
             // Inner card (1 NumberAnimation: radius 14 -> 28)
@@ -188,10 +182,7 @@ PanelWindow {
                 clip: true
 
                 Behavior on radius {
-                    NumberAnimation {
-                        duration: Theme.durationPanel
-                        easing.type: root.animOpen ? Theme.easingEnter : Theme.easingExit
-                    }
+                    PanelMotion { opening: root.animOpen }
                 }
 
                 // Absorb clicks inside card

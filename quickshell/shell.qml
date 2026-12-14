@@ -13,6 +13,7 @@ ShellRoot {
     TopBar {}
     QuickSettingsPanel {}
     NotificationOsdToast {}
+    ChargingPulse {}
     LauncherPill {}
     AppDrawer {}
     WallpaperPicker {}

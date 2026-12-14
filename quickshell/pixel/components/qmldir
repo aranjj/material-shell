@@ -34,3 +34,7 @@ AgentConnectionSettings 1.0 AgentConnectionSettings.qml
 AppDrawer 1.0 AppDrawer.qml
 MediaCard 1.0 MediaCard.qml
 LockOptions 1.0 LockOptions.qml
+
+ChargingPulse 1.0 ChargingPulse.qml
+ConnectionList 1.0 ConnectionList.qml
+TrayIsland 1.0 TrayIsland.qml

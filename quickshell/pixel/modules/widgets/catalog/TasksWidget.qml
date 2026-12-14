@@ -86,6 +86,7 @@ WidgetBase {
                     spacing: Theme.spaceXs
 
                     TextInput {
+                        cursorDelegate: AccentCaret {}
                         id: newTaskInput
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignVCenter

@@ -21,6 +21,11 @@ PanelWindow {
     property string appFilter: ""
     property bool confirmReset: false
 
+    Connections {
+        target: ShellState
+        function onSettingsTabRequested(tab) { root.activeTab = tab; }
+    }
+
     IpcHandler {
         target: "settings"
         function toggle(): void { ShellState.toggleSettings(); }
@@ -440,6 +445,14 @@ PanelWindow {
                                                 Text { text: "Frosted"; color: Theme.onSurfaceVariant; font.family: Theme.fontUi; font.pixelSize: Theme.fontCaption }
                                             }
                                         }
+                                    }
+
+                                    SettingSwitchRow {
+                                        title: "Monochrome tray icons"
+                                        subtitle: "Tint app icons in the tray and overflow with your theme"
+                                        icon: "contrast"
+                                        checked: ConfigService.monochromeTray
+                                        onToggled: ConfigService.setMonochromeTray(!ConfigService.monochromeTray)
                                     }
 
                                     // UI Scale Card

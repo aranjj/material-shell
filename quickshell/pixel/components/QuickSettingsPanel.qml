@@ -43,7 +43,7 @@ PanelWindow {
 
     Timer {
         id: exitTimer
-        interval: Theme.durationPanel
+        interval: Theme.durationPanelExit
         repeat: false
         onTriggered: {
             root.panelShown = false;
@@ -111,10 +111,7 @@ PanelWindow {
         scale: root.animOpen ? 1.0 : Theme.panelEnterScale
 
         Behavior on scale {
-            NumberAnimation {
-                duration: Theme.durationPanel
-                easing.type: root.animOpen ? Theme.easingEnter : Theme.easingExit
-            }
+            PanelMotion { opening: root.animOpen }
         }
 
         // Inner panel card (1 NumberAnimation: opacity)
@@ -131,10 +128,7 @@ PanelWindow {
             opacity: root.animOpen ? 1.0 : 0.0
 
             Behavior on opacity {
-                NumberAnimation {
-                    duration: Theme.durationPanel
-                    easing.type: root.animOpen ? Theme.easingEnter : Theme.easingExit
-                }
+                PanelMotion { opening: root.animOpen }
             }
 
             // Absorb clicks inside panel so backdrop doesn't dismiss
@@ -193,7 +187,7 @@ PanelWindow {
                         x: root.onMainPage ? 0 : -pageViewport.width
                         visible: x > -pageViewport.width
                         enabled: root.onMainPage
-                        spacing: Theme.spaceMd
+                        spacing: Theme.spaceSm
 
                         Behavior on x {
                             NumberAnimation {
@@ -202,70 +196,33 @@ PanelWindow {
                             }
                         }
 
-                        // 0. Top Date · Time + Battery Readout + Expand Tiles Chevron
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: Theme.spaceSm
-
+                            Layout.bottomMargin: Theme.spaceXs
+                            spacing: Theme.spaceMd
+                            Text {
+                                text: Qt.formatDateTime(ClockService.currentDate, "h:mm ap").toUpperCase()
+                                color: Theme.onSurface
+                                font.family: Theme.fontUi
+                                font.pixelSize: Theme.dp(22)
+                                font.weight: Theme.weightMedium
+                                font.features: ({ "tnum": 1 })
+                            }
                             Text {
                                 Layout.fillWidth: true
-                                text: ClockService.dateText + " · " + ClockService.timeText
+                                horizontalAlignment: Text.AlignRight
+                                text: ClockService.dateText
                                 color: Theme.onSurfaceVariant
                                 font.family: Theme.fontUi
-                                font.pixelSize: Theme.fontLabel
-                                font.weight: Theme.weightMedium
+                                font.pixelSize: Theme.fontBody
                                 elide: Text.ElideRight
-                            }
-
-                            // Battery Health / Time Remaining Pill
-                            Rectangle {
-                                visible: BatteryService.present
-                                implicitWidth: batPillRow.implicitWidth + Theme.spaceSm * 2
-                                implicitHeight: Theme.toastBadgeHeight + Theme.spaceXs
-                                radius: height / 2
-                                color: BatteryService.low ? Theme.errorContainer : Theme.glassSurfaceContainerHighest
-
-                                Row {
-                                    id: batPillRow
-                                    anchors.centerIn: parent
-                                    spacing: Theme.spaceXs
-
-                                    Icon {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        name: BatteryService.plugged ? "battery_charging_full" : "battery_std"
-                                        filled: true
-                                        size: Theme.iconSm
-                                        iconColor: BatteryService.low ? Theme.onErrorContainer : (BatteryService.plugged ? Theme.primary : Theme.onSurfaceVariant)
-                                    }
-
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: {
-                                            const base = BatteryService.percentage + "%";
-                                            const secs = BatteryService.charging ? BatteryService.timeToFull : BatteryService.timeToEmpty;
-                                            if (secs > 60) {
-                                                const h = Math.floor(secs / 3600);
-                                                const m = Math.floor((secs % 3600) / 60);
-                                                return base + " · " + (h > 0 ? (h + "h " + m + "m") : (m + "m"));
-                                            }
-                                            if (BatteryService.charging) return base + " · Charging";
-                                            if (BatteryService.fullyCharged) return base + (BatteryService.plugged ? " · Plugged in" : " · Full");
-                                            if (BatteryService.plugged) return base + " · Plugged in";
-                                            return base;
-                                        }
-                                        color: BatteryService.low ? Theme.onErrorContainer : Theme.onSurfaceVariant
-                                        font.family: Theme.fontUi
-                                        font.pixelSize: Theme.fontCaption
-                                        font.weight: Theme.weightMedium
-                                        font.features: ({ "tnum": 1 })
-                                    }
-                                }
                             }
                         }
 
-                        // 1. Primary Quick Settings Tiles (2x2 labeled tiles)
+                        // Connectivity
                         GridLayout {
                             Layout.fillWidth: true
+                            Layout.bottomMargin: Theme.spaceXs
                             columns: 2
                             columnSpacing: Theme.spaceSm
                             rowSpacing: Theme.spaceSm
@@ -310,81 +267,9 @@ PanelWindow {
                                 onDetailRequested: ShellState.openQuickSettingsPage("bluetooth")
                             }
 
-                            Tile {
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                icon: "coffee"
-                                label: "Awake"
-                                sublabel: CaffeineService.active ? "On" : "Off"
-                                active: CaffeineService.active
-                                showChevron: false
-                                onToggled: CaffeineService.toggle()
-                            }
-
-                            Tile {
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                icon: "nightlight"
-                                label: "Night light"
-                                sublabel: NightLightService.active ? "On" : "Off"
-                                active: NightLightService.active
-                                showChevron: false
-                                onToggled: NightLightService.toggle()
-                            }
                         }
 
-                        // 1b. Secondary Controls Row (4 compact expressive controls always visible)
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: Theme.spaceSm
-
-                            QsCompactTile {
-                                icon: AudioService.micMuted ? "mic_off" : "mic"
-                                label: AudioService.micMuted ? "Muted" : "Mic"
-                                active: !AudioService.micMuted && AudioService.defaultSource !== null
-                                tileEnabled: AudioService.defaultSource !== null
-                                onClicked: AudioService.toggleMicMute()
-                                onRightClicked: ShellState.openQuickSettingsPage("audio")
-                            }
-
-                            QsCompactTile {
-                                icon: "colorize"
-                                label: "Color"
-                                active: false
-                                onClicked: {
-                                    ShellState.closePanel();
-                                    ToolsService.runColorPicker();
-                                }
-                            }
-
-                            QsCompactTile {
-                                icon: "crop_free"
-                                label: "Capture"
-                                active: false
-                                onClicked: ShellState.openScreenshot(root.screen ? root.screen.name : "")
-                            }
-
-                            QsCompactTile {
-                                readonly property bool airplaneOn: !NetworkService.wifiEnabled && !BluetoothService.enabled
-                                icon: airplaneOn ? "airplanemode_active" : "airplanemode_inactive"
-                                label: "Airplane"
-                                active: airplaneOn
-                                onClicked: {
-                                    const nextOff = !airplaneOn;
-                                    NetworkService.setWifiEnabled(!nextOff);
-                                    BluetoothService.setEnabled(!nextOff);
-                                }
-                            }
-
-                            QsCompactTile {
-                                icon: "pip"
-                                label: "Float"
-                                active: ConfigService.defaultFloating
-                                onClicked: ConfigService.setModuleFlag("defaultFloating", !ConfigService.defaultFloating)
-                            }
-                        }
-
-                        // 2. Brightness Slider + Dark Theme Button
+                        // Brightness Slider + Dark Theme Button
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: Theme.spaceSm
@@ -448,7 +333,7 @@ PanelWindow {
                             }
                         }
 
-                        // 3. Volume Slider + Audio Outputs Button
+                        // Volume Slider + Audio Outputs Button
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: Theme.spaceSm
@@ -499,11 +384,86 @@ PanelWindow {
                             }
                         }
 
-                        // 3b. Power Profile Segmented Switcher (Power Saver / Balanced / Performance)
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 4
+                            columnSpacing: Theme.spaceSm
+                            rowSpacing: Theme.spaceSm
+
+                            QsCompactTile {
+                                readonly property bool airplaneOn: !NetworkService.wifiEnabled && !BluetoothService.enabled
+                                icon: airplaneOn ? "airplanemode_active" : "airplanemode_inactive"
+                                label: "Airplane"
+                                active: airplaneOn
+                                onClicked: {
+                                    const nextOff = !airplaneOn;
+                                    NetworkService.setWifiEnabled(!nextOff);
+                                    BluetoothService.setEnabled(!nextOff);
+                                }
+                            }
+
+                            QsCompactTile {
+                                icon: AudioService.micMuted ? "mic_off" : "mic"
+                                label: AudioService.micMuted ? "Muted" : "Mic"
+                                active: !AudioService.micMuted && AudioService.defaultSource !== null
+                                tileEnabled: AudioService.defaultSource !== null
+                                onClicked: AudioService.toggleMicMute()
+                                onRightClicked: ShellState.openQuickSettingsPage("audio")
+                            }
+
+                            QsCompactTile {
+                                icon: "notifications_off"
+                                label: "DND"
+                                active: NotificationService.dnd
+                                onClicked: NotificationService.toggleDnd()
+                            }
+
+                            QsCompactTile {
+                                icon: "nightlight"
+                                label: "Night light"
+                                active: NightLightService.active
+                                onClicked: NightLightService.toggle()
+                            }
+
+                            QsCompactTile {
+                                icon: "coffee"
+                                label: "Awake"
+                                active: CaffeineService.active
+                                onClicked: CaffeineService.toggle()
+                            }
+
+                            QsCompactTile {
+                                icon: "pip"
+                                label: "Float"
+                                active: ConfigService.defaultFloating
+                                onClicked: ConfigService.setModuleFlag("defaultFloating", !ConfigService.defaultFloating)
+                            }
+
+                            QsCompactTile {
+                                icon: "crop_free"
+                                label: "Capture"
+                                active: false
+                                onClicked: ShellState.openScreenshot(root.screen ? root.screen.name : "")
+                            }
+
+                            QsCompactTile {
+                                icon: "colorize"
+                                label: "Color"
+                                active: false
+                                onClicked: {
+                                    ShellState.closePanel();
+                                    ToolsService.runColorPicker();
+                                }
+                            }
+
+                        }
+
+                        // Power profiles (Power Saver / Balanced / Performance)
                         Rectangle {
                             visible: PowerProfileService.available
                             Layout.fillWidth: true
-                            height: Theme.systemMenuRowHeight + Theme.spaceXs
+                            Layout.preferredHeight: Theme.systemMenuRowHeight + Theme.spaceXs
+                            Layout.topMargin: Theme.spaceXs
                             radius: height / 2
                             color: Theme.glassSurfaceContainerHighest
                             border.width: Theme.borderOutline
@@ -518,7 +478,7 @@ PanelWindow {
                                     model: [
                                         { id: "power-saver", label: "Saver", icon: "eco" },
                                         { id: "balanced", label: "Balanced", icon: "balance" },
-                                        { id: "performance", label: "Perf", icon: "bolt" }
+                                        { id: "performance", label: "Performance", icon: "bolt" }
                                     ]
                                     delegate: Rectangle {
                                         id: profSeg
@@ -626,22 +586,57 @@ PanelWindow {
                                 }
                             }
 
-                            // 6. Pinned Footer Row: Do Not Disturb Pill (left) + Settings & Power (right)
+                            // Battery and system actions
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: Theme.spaceSm
 
-                                Pill {
-                                    icon: NotificationService.dnd ? "notifications_off" : "bedtime"
-                                    iconFilled: NotificationService.dnd
-                                    label: "Do not disturb"
-                                    fillColor: NotificationService.dnd ? Theme.primary : Theme.glassSurfaceContainerHighest
-                                    contentColor: NotificationService.dnd ? Theme.onPrimary : Theme.onSurface
-                                    stateLayerColor: NotificationService.dnd ? Theme.onPrimary : Theme.onSurface
-                                    onClicked: NotificationService.toggleDnd()
-                                }
+                                // Battery Health / Time Remaining Pill
+                            Rectangle {
+                                visible: BatteryService.present
+                                implicitWidth: batPillRow.implicitWidth + Theme.spaceMd * 2
+                                implicitHeight: Theme.qsFooterButtonSize
+                                radius: height / 2
+                                color: BatteryService.low ? Theme.errorContainer : Theme.glassSurfaceContainerHighest
 
-                                Item { Layout.fillWidth: true }
+                                Row {
+                                    id: batPillRow
+                                    anchors.centerIn: parent
+                                    spacing: Theme.spaceXs
+
+                                    Icon {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        name: BatteryService.plugged ? "battery_charging_full" : "battery_std"
+                                        filled: true
+                                        size: Theme.iconSm
+                                        iconColor: BatteryService.low ? Theme.onErrorContainer : (BatteryService.plugged ? Theme.primary : Theme.onSurfaceVariant)
+                                    }
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: {
+                                            const base = BatteryService.percentage + "%";
+                                            const secs = BatteryService.charging ? BatteryService.timeToFull : BatteryService.timeToEmpty;
+                                            if (secs > 60) {
+                                                const h = Math.floor(secs / 3600);
+                                                const m = Math.floor((secs % 3600) / 60);
+                                                return base + " · " + (h > 0 ? (h + "h " + m + "m") : (m + "m"));
+                                            }
+                                            if (BatteryService.charging) return base + " · Charging";
+                                            if (BatteryService.fullyCharged) return base + (BatteryService.plugged ? " · Plugged in" : " · Full");
+                                            if (BatteryService.plugged) return base + " · Plugged in";
+                                            return base;
+                                        }
+                                        color: BatteryService.low ? Theme.onErrorContainer : Theme.onSurfaceVariant
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: Theme.fontLabel
+                                        font.weight: Theme.weightMedium
+                                        font.features: ({ "tnum": 1 })
+                                    }
+                                }
+                            }
+
+                            Item { Layout.fillWidth: true }
 
                                 Repeater {
                                     model: [
@@ -762,7 +757,9 @@ PanelWindow {
 
         Layout.fillWidth: true
         Layout.preferredWidth: 1
-        Layout.preferredHeight: Theme.qsCompactTileHeight
+        Layout.preferredHeight: Theme.qsCompactTileHeight + Theme.spaceXs
+        Accessible.name: ct.label
+        Accessible.role: Accessible.Button
         radius: ct.active ? Theme.radiusTileActive : (height / 2)
         color: ct.active ? Theme.primary : Theme.glassSurfaceContainerHighest
         border.width: ct.active ? Theme.borderNone : Theme.borderOutline

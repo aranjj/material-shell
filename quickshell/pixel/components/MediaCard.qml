@@ -152,15 +152,16 @@ Rectangle {
                 iconName: "skip_previous"
                 usable: root.interactive && MediaService.canGoPrevious
                 buttonSize: root.controlSize
+                Layout.bottomMargin: timeRow.implicitHeight
                 onActivated: MediaService.previous()
             }
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: Theme.spaceXs
+                spacing: 0
                 Item {
                     id: seekArea
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Theme.dp(22)
+                    Layout.preferredHeight: root.controlSize
                     activeFocusOnTab: (root.interactive && MediaService.canSeek) || activeFocus
                     Keys.onLeftPressed: event => { if (root.interactive && MediaService.canSeek) { event.accepted = true; MediaService.seekRatio(MediaService.progress - Theme.sliderDefaultStep); } }
                     Keys.onRightPressed: event => { if (root.interactive && MediaService.canSeek) { event.accepted = true; MediaService.seekRatio(MediaService.progress + Theme.sliderDefaultStep); } }
@@ -169,11 +170,14 @@ Rectangle {
                         animatePlayback: root.animatePlayback
                         seekEnabled: root.interactive
                         trackColor: Theme.onSurfaceVariant
-                        trackOpacity: Theme.alphaMuted
+                        trackOpacity: 0.32
                     }
                 }
                 RowLayout {
+                    id: timeRow
                     Layout.fillWidth: true
+                    Layout.leftMargin: Theme.spaceXs
+                    Layout.rightMargin: Theme.spaceXs
                     Text {
                         text: root.timeLabel(MediaService.position)
                         color: Theme.onSurfaceVariant
@@ -195,6 +199,7 @@ Rectangle {
                 iconName: "skip_next"
                 usable: root.interactive && MediaService.canGoNext
                 buttonSize: root.controlSize
+                Layout.bottomMargin: timeRow.implicitHeight
                 onActivated: MediaService.next()
             }
         }
@@ -239,7 +244,7 @@ Rectangle {
                 spacing: Theme.dp(2)
                 Text {
                     Layout.fillWidth: true
-                    text: MediaService.playing ? "NOW PLAYING" : "MEDIA"
+                    text: MediaService.playing ? "NOW PLAYING" : "PAUSED"
                     color: Theme.primary
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fontCaption
@@ -272,7 +277,7 @@ Rectangle {
             animatePlayback: root.animatePlayback
             seekEnabled: root.interactive
             trackColor: Theme.onSurfaceVariant
-            trackOpacity: Theme.alphaMuted
+            trackOpacity: 0.32
         }
         RowLayout {
             Layout.fillWidth: true
@@ -317,7 +322,7 @@ Rectangle {
             ControlButton { iconName: MediaService.playing ? "pause" : "play_arrow"; emphasized: true; buttonSize: Theme.dp(32); usable: root.interactive && MediaService.canTogglePlaying; onActivated: MediaService.togglePlaying() }
         }
         Item { Layout.fillHeight: true }
-        MediaSeekBar { Layout.fillWidth: true; Layout.preferredHeight: Theme.dp(16); animatePlayback: root.animatePlayback; seekEnabled: root.interactive; trackColor: Theme.onSurfaceVariant; trackOpacity: Theme.alphaMuted }
+        MediaSeekBar { Layout.fillWidth: true; Layout.preferredHeight: Theme.dp(16); animatePlayback: root.animatePlayback; seekEnabled: root.interactive; trackColor: Theme.onSurfaceVariant; trackOpacity: 0.32 }
     }
 
     Item {
@@ -501,10 +506,15 @@ Rectangle {
         signal activated()
         Layout.preferredWidth: buttonSize
         Layout.preferredHeight: buttonSize
-        radius: emphasized && MediaService.playing ? Theme.radiusArt : height / 2
-        color: emphasized
-            ? (buttonMouse.containsMouse && button.usable ? Qt.tint(Theme.primary, Qt.rgba(1, 1, 1, 0.12)) : Theme.primary)
-            : (buttonMouse.containsMouse && button.usable ? Theme.surfaceContainerHigh : Theme.surfaceContainerHighest)
+        readonly property bool highlighted: usable && (buttonMouse.containsMouse || activeFocus)
+        Accessible.role: Accessible.Button
+        Accessible.name: emphasized ? (MediaService.playing ? "Pause" : "Play")
+                                    : iconName === "skip_previous" ? "Previous track" : "Next track"
+        radius: buttonMouse.pressed ? height * 0.28 : emphasized && MediaService.playing ? Theme.radiusArt : height / 2
+        color: emphasized ? (highlighted ? Qt.tint(Theme.primary, Qt.rgba(1,1,1,0.12)) : Theme.primary)
+                          : highlighted ? Theme.primaryContainer : Theme.colorTransparent
+        scale: buttonMouse.pressed ? 0.90 : highlighted ? 1.05 : 1
+        Behavior on scale { NumberAnimation { duration: Theme.durationState; easing.type: Theme.easingEnter } }
         opacity: usable ? 1 : Theme.alphaDisabled
         activeFocusOnTab: usable || activeFocus
         Behavior on radius { NumberAnimation { duration: Theme.durationState; easing.type: Theme.easingEnter } }
@@ -513,8 +523,8 @@ Rectangle {
             anchors.centerIn: parent
             name: button.iconName
             filled: true
-            size: button.emphasized ? Theme.iconMd : Theme.iconSm
-            iconColor: button.emphasized ? Theme.onPrimary : Theme.onSurface
+            size: Math.round(button.buttonSize * (button.emphasized ? 0.55 : 0.7))
+            iconColor: button.emphasized ? Theme.onPrimary : button.highlighted ? Theme.onPrimaryContainer : Theme.onSurface
         }
         MouseArea {
             id: buttonMouse

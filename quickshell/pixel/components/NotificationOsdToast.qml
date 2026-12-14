@@ -30,7 +30,7 @@ PanelWindow {
 
     Timer {
         id: exitTimer
-        interval: Theme.durationPanel
+        interval: Theme.durationPanelExit
         repeat: false
         onTriggered: root.toastShown = false
     }
@@ -74,10 +74,7 @@ PanelWindow {
         scale: root.animOpen ? 1.0 : Theme.panelEnterScale
 
         Behavior on scale {
-            NumberAnimation {
-                duration: Theme.durationPanel
-                easing.type: root.animOpen ? Theme.easingEnter : Theme.easingExit
-            }
+            PanelMotion { opening: root.animOpen }
         }
 
         // Inner card (1 NumberAnimation: opacity)
@@ -92,10 +89,7 @@ PanelWindow {
             opacity: root.animOpen ? 1.0 : 0.0
 
             Behavior on opacity {
-                NumberAnimation {
-                    duration: Theme.durationPanel
-                    easing.type: root.animOpen ? Theme.easingEnter : Theme.easingExit
-                }
+                PanelMotion { opening: root.animOpen }
             }
 
             Binding {

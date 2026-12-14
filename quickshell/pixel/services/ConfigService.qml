@@ -46,6 +46,14 @@ Singleton {
         }
     }
 
+    readonly property var seekDefaults: ({ style: "ticks", reactive: true, sensitivity: 0.6, speed: "Normal" })
+    property var seekbar: seekDefaults
+    function setSeekOption(key, value) {
+        if (seekDefaults[key] === undefined || seekbar[key] === value) return;
+        seekbar = Object.assign({}, seekbar, { [key]: value });
+        _saveConfig();
+    }
+
     property bool parallax: false
     property bool drawerThemed: false
     function setParallax(value) { parallax = value; _saveConfig(); }
@@ -67,6 +75,20 @@ Singleton {
     property bool showSearchPill: true
     property bool showAssistantPill: true
     property bool showMediaPill: true
+    property bool monochromeTray: true
+    property var trayPinned: []
+    property var trayHidden: []
+    function setMonochromeTray(value) { monochromeTray = value; _saveConfig(); }
+    function setTrayPlacement(key, mode) {
+        if (!key) return;
+        const pins = trayPinned.filter(k => k !== key);
+        const hidden = trayHidden.filter(k => k !== key);
+        if (mode === "pin") pins.unshift(key);
+        if (mode === "hide") hidden.push(key);
+        trayPinned = pins.slice(0, 4);
+        trayHidden = hidden;
+        _saveConfig();
+    }
     property bool showSystemTray: true
     property bool todayEnabled: true
     property bool notificationsEnabled: true
@@ -143,7 +165,11 @@ Singleton {
                 shellGlass = Math.max(0, Math.min(1, c.appearance.glass));
             else if (c.dock && typeof c.dock.appDrawerGlass === "number" && Number.isFinite(c.dock.appDrawerGlass))
                 shellGlass = Math.max(0, Math.min(1, c.dock.appDrawerGlass));
+            monochromeTray = c.appearance?.monochromeTray !== false;
+            trayPinned = Array.isArray(c.tray?.pinned) ? c.tray.pinned.slice(0, 4) : [];
+            trayHidden = Array.isArray(c.tray?.hidden) ? c.tray.hidden : [];
             accentPointer = c.appearance?.accentPointer !== false;
+            seekbar = Object.assign({}, seekDefaults, c.seekbar || {});
             parallax = c.appearance?.parallax === true;
             drawerThemed = c.appearance?.drawerThemed === true;
             const look = c.appearance?.lockScreen || {};
@@ -228,7 +254,9 @@ Singleton {
             uiScale: root.uiScale,
             weatherLocation: root.weatherLocation,
             barMonitors: root.barMonitors,
-            appearance: { accentPointer: root.accentPointer, parallax: root.parallax, drawerThemed: root.drawerThemed, glass: root.shellGlass, lockScreen: root.lockLook },
+            seekbar: root.seekbar,
+            tray: { pinned: root.trayPinned, hidden: root.trayHidden },
+            appearance: { monochromeTray: root.monochromeTray, accentPointer: root.accentPointer, parallax: root.parallax, drawerThemed: root.drawerThemed, glass: root.shellGlass, lockScreen: root.lockLook },
             hyprEffects: {
                 blurEnabled: root.blurEnabled,
                 blurVariant: root.blurVariant,
@@ -402,6 +430,7 @@ Singleton {
         dockIconShape = "circle";
         dockThemedIcons = true;
         accentPointer = true;
+        seekbar = seekDefaults;
         parallax = false;
         drawerThemed = false;
         lockLook = lockDefaults;
@@ -411,6 +440,9 @@ Singleton {
         showSearchPill = true;
         showAssistantPill = true;
         showMediaPill = true;
+        monochromeTray = true;
+        trayPinned = [];
+        trayHidden = [];
         showSystemTray = true;
         todayEnabled = true;
         notificationsEnabled = true;

@@ -3,9 +3,56 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Services.Mpris
+import Quickshell.Io
 
 Singleton {
     id: root
+
+    // One output spectrum for all visible players. MPRIS owns the timeline.
+    property int spectrumUsers: 0
+    property var spectrum: []
+    readonly property bool wantSpectrum: playing && spectrumUsers > 0 && ConfigService.seekbar.reactive
+    onWantSpectrumChanged: {
+        if (wantSpectrum) {
+            stopSpectrum.stop();
+            analyzer.running = true;
+        } else {
+            stopSpectrum.restart();
+        }
+    }
+    Timer {
+        id: stopSpectrum
+        interval: 350
+        onTriggered: if (!root.wantSpectrum) analyzer.running = false
+    }
+    Timer {
+        id: staleSpectrum
+        interval: 500
+        onTriggered: root.spectrum = []
+    }
+    Process {
+        id: analyzer
+        command: ["cava", "-p", decodeURIComponent(Qt.resolvedUrl("seekbar-cava.conf").toString().slice(7))]
+        stdout: SplitParser {
+            onRead: data => {
+                const values = data.trim().split(";");
+                if (values.length < 32) return;
+                const old = root.spectrum;
+                const next = [];
+                const speed = ConfigService.seekbar.speed;
+                const rate = speed === "Slow" ? 0.22 : speed === "Fast" ? 0.76 : 0.45;
+                for (let i = 0; i < 32; i++) {
+                    const level = Math.min(1, Math.max(0, Number(values[i]) / 100));
+                    if (!Number.isFinite(level)) return;
+                    const prev = old[i] || 0;
+                    next.push(prev + (level - prev) * (level > prev ? rate : rate * 0.55));
+                }
+                root.spectrum = next;
+                staleSpectrum.restart();
+            }
+        }
+        onExited: root.spectrum = []
+    }
 
     property string preferredIdentity: ""
     property bool positionPollingActive: false

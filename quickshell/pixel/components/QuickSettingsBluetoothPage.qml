@@ -8,22 +8,6 @@ import "../services"
 ColumnLayout {
     id: root
 
-    property int selectedIndex: 0
-
-    readonly property var displayDevices: {
-        const list = [];
-        const paired = BluetoothService.pairedDevices;
-        for (let i = 0; i < paired.length; i++) {
-            list.push(paired[i]);
-        }
-        const avail = BluetoothService.availableDevices;
-        for (let i = 0; i < avail.length; i++) {
-            const d = avail[i];
-            if (d && (d.name || d.deviceName)) list.push(d);
-        }
-        return list;
-    }
-
     function iconForDevice(dev) {
         const ic = ((dev?.icon || "") + " " + (dev?.name || "")).toLowerCase();
         if (ic.includes("headphone") || ic.includes("headset") || ic.includes("buds") || ic.includes("airpod")) return "headphones";
@@ -35,257 +19,160 @@ ColumnLayout {
         return "bluetooth";
     }
 
-    function activateDevice(dev) {
-        if (!dev) return;
-        if (dev.connected) BluetoothService.disconnectDevice(dev);
-        else if (dev.paired) BluetoothService.connectDevice(dev);
-        else BluetoothService.pairDevice(dev);
+    readonly property bool showing: visible && ShellState.activePanel === "quickSettings"
+    readonly property bool pairing: BluetoothService.operation === "Pair"
+    readonly property bool entering: ["pin", "number"].includes(BluetoothService.kind)
+    onEnteringChanged: {
+        code.clear();
+        if (entering) Qt.callLater(() => code.forceActiveFocus());
     }
-
-    onVisibleChanged: {
-        if (visible) {
-            selectedIndex = 0;
+    onShowingChanged: {
+        if (showing) {
             if (BluetoothService.enabled) BluetoothService.startScan();
         } else {
             BluetoothService.stopScan();
+            BluetoothService.cancelPair();
+            BluetoothService.errorText = "";
         }
     }
-
+    Connections {
+        target: BluetoothService
+        function onEnabledChanged() {
+            if (root.showing && BluetoothService.enabled) BluetoothService.startScan();
+        }
+    }
+    Timer {
+        interval: 45000
+        running: root.showing && BluetoothService.discovering
+        onTriggered: BluetoothService.stopScan()
+    }
     spacing: Theme.spaceMd
-
     DetailPageHeader {
         title: "Bluetooth"
         onBackClicked: ShellState.openQuickSettingsPage("main")
-
-        // Scan toggle button
-        Rectangle {
-            id: btScanBtn
-            visible: BluetoothService.enabled
-            width: Theme.smallBtnSize
-            height: Theme.smallBtnSize
-            radius: height / 2
-            color: BluetoothService.discovering ? Theme.primaryContainer : Theme.surfaceContainerHighest
-            activeFocusOnTab: visible || activeFocus
-
-            Keys.onReturnPressed: event => { event.accepted = true; BluetoothService.toggleScan(); }
-            Keys.onSpacePressed: event => { event.accepted = true; BluetoothService.toggleScan(); }
-
-            StateLayer {
-                radius: btScanBtn.radius
-                hovered: btScanMouse.containsMouse
-                pressed: btScanMouse.pressed
-                focused: btScanBtn.activeFocus
-                layerColor: BluetoothService.discovering ? Theme.onPrimaryContainer : Theme.onSurface
-            }
-
-            Icon {
-                anchors.centerIn: parent
-                name: BluetoothService.discovering ? "bluetooth_searching" : "refresh"
-                filled: BluetoothService.discovering
-                size: Theme.iconSm
-                iconColor: BluetoothService.discovering ? Theme.onPrimaryContainer : Theme.onSurface
-            }
-
-            MouseArea {
-                id: btScanMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: BluetoothService.toggleScan()
-            }
+        Pill {
+            visible: BluetoothService.enabled && !root.pairing
+            label: BluetoothService.discovering ? "Stop" : "Scan"
+            fillColor: Theme.surfaceContainerHighest
+            contentColor: Theme.onSurface
+            onClicked: BluetoothService.toggleScan()
         }
-
-        // Bluetooth power toggle pill
         Pill {
             label: BluetoothService.enabled ? "On" : "Off"
-            enabled: BluetoothService.available
+            enabled: BluetoothService.available && !BluetoothService.busy
             fillColor: BluetoothService.enabled ? Theme.primary : Theme.surfaceContainerHighest
             contentColor: BluetoothService.enabled ? Theme.onPrimary : Theme.onSurface
-            stateLayerColor: BluetoothService.enabled ? Theme.onPrimary : Theme.onSurface
             onClicked: BluetoothService.toggle()
         }
     }
-
-    // Device List
-    ListView {
-        id: btList
-        visible: BluetoothService.enabled && root.displayDevices.length > 0
+    Text {
         Layout.fillWidth: true
-        Layout.preferredHeight: Math.min(Theme.qsDetailMaxHeight, Math.max(Theme.listRowHeight, contentHeight))
-        clip: true
-        spacing: Theme.spaceXs
-        model: root.displayDevices
-        currentIndex: root.selectedIndex
-        activeFocusOnTab: visible || activeFocus
+        visible: !root.pairing && text.length > 0
+        color: BluetoothService.errorText ? Theme.error : Theme.onSurfaceVariant
+        font.family: Theme.fontUi
+        font.pixelSize: Theme.fontLabel
+        wrapMode: Text.Wrap
+        text: !BluetoothService.available ? "No Bluetooth adapter found"
+            : !BluetoothService.enabled ? "Bluetooth is off"
+            : BluetoothService.errorText || (BluetoothService.discovering ? "Scanning for nearby devices…"
+            : list.rows.length ? "" : "Put a device in pairing mode, then select Scan.")
+    }
 
-        Keys.onUpPressed: event => {
-            event.accepted = true;
-            root.selectedIndex = Math.max(0, root.selectedIndex - 1);
-            positionViewAtIndex(root.selectedIndex, ListView.Contain);
-        }
-        Keys.onDownPressed: event => {
-            event.accepted = true;
-            root.selectedIndex = Math.min(count - 1, root.selectedIndex + 1);
-            positionViewAtIndex(root.selectedIndex, ListView.Contain);
-        }
-        Keys.onReturnPressed: event => {
-            event.accepted = true;
-            if (root.displayDevices.length > 0) root.activateDevice(root.displayDevices[root.selectedIndex]);
-        }
-        Keys.onSpacePressed: event => {
-            event.accepted = true;
-            if (root.displayDevices.length > 0) root.activateDevice(root.displayDevices[root.selectedIndex]);
-        }
-        Keys.onDeletePressed: event => {
-            event.accepted = true;
-            if (root.displayDevices.length > 0) {
-                const d = root.displayDevices[root.selectedIndex];
-                if (d && d.paired) BluetoothService.forgetDevice(d);
+    Card {
+        visible: root.pairing
+        Layout.fillWidth: true
+        padding: Theme.spaceMd
+        surfaceColor: Theme.surfaceContainerHigh
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: Theme.spaceMd
+            Text {
+                Layout.fillWidth: true
+                text: "Pair with " + BluetoothService.targetName
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                font.family: Theme.fontUi
+                font.pixelSize: Theme.fontBody
+                font.weight: Theme.weightMedium
+                color: Theme.onSurface
             }
-        }
-
-        delegate: Rectangle {
-            id: btRow
-            required property var modelData
-            required property int index
-
-            readonly property string devName: modelData.name || modelData.deviceName || modelData.address
-            readonly property string statusLabel: {
-                if (modelData.pairing) return "Pairing...";
-                if (modelData.state === BluetoothDeviceState.Connecting) return "Connecting...";
-                if (modelData.connected) {
-                    return modelData.batteryAvailable ? ("Connected · " + Math.round(modelData.battery * 100) + "%") : "Connected";
+            Text {
+                Layout.fillWidth: true
+                text: BluetoothService.prompt || "Waiting for device…"
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                font.family: Theme.fontUi
+                font.pixelSize: Theme.fontBody
+                color: Theme.primary
+            }
+            Rectangle {
+                visible: root.entering
+                Layout.fillWidth: true
+                implicitHeight: Theme.inputHeight
+                radius: height / 2
+                color: Theme.surfaceContainerHighest
+                TextInput {
+                    id: code
+                    anchors.fill: parent
+                    anchors.margins: Theme.spaceSm
+                    verticalAlignment: TextInput.AlignVCenter
+                    maximumLength: BluetoothService.kind === "number" ? 6 : 16
+                    cursorDelegate: AccentCaret {}
+                    color: Theme.onSurface
+                    selectionColor: Theme.primary
+                    selectedTextColor: Theme.onPrimary
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fontBody
+                    onAccepted: if (accept.enabled) BluetoothService.answer(text)
                 }
-                return modelData.paired ? "Saved" : "Available";
             }
-
-            width: btList.width
-            height: Theme.listRowHeight
-            radius: height / 2
-            color: modelData.connected ? Theme.primaryContainer : Theme.surfaceContainerHigh
-
-            StateLayer {
-                radius: btRow.radius
-                hovered: btMouse.containsMouse
-                pressed: btMouse.pressed
-                focused: btList.activeFocus && root.selectedIndex === btRow.index
-                layerColor: modelData.connected ? Theme.onPrimaryContainer : Theme.onSurface
-            }
-
             RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: Theme.spaceMd
-                anchors.rightMargin: Theme.spaceSm
-                spacing: Theme.spaceMd
-
-                Icon {
-                    name: root.iconForDevice(btRow.modelData)
-                    filled: btRow.modelData.connected
-                    size: Theme.iconMd
-                    iconColor: btRow.modelData.connected ? Theme.onPrimaryContainer : Theme.onSurface
+                Item { Layout.fillWidth: true }
+                Pill {
+                    label: "Cancel"
+                    onClicked: BluetoothService.cancelPair()
                 }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 0
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: btRow.devName
-                        color: btRow.modelData.connected ? Theme.onPrimaryContainer : Theme.onSurface
-                        font.family: Theme.fontUi
-                        font.pixelSize: Theme.fontBody
-                        font.weight: Theme.weightMedium
-                        elide: Text.ElideRight
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: btRow.statusLabel
-                        color: btRow.modelData.connected ? Theme.onPrimaryContainer : Theme.onSurfaceVariant
-                        opacity: Theme.alphaMuted
-                        font.family: Theme.fontUi
-                        font.pixelSize: Theme.fontCaption
-                        elide: Text.ElideRight
-                    }
+                Pill {
+                    id: accept
+                    visible: root.entering || BluetoothService.kind === "confirm"
+                    label: "Confirm"
+                    enabled: !root.entering || (BluetoothService.kind === "number" ? /^[0-9]{6}$/.test(code.text) : code.text.length > 0)
+                    fillColor: Theme.primary
+                    contentColor: Theme.onPrimary
+                    onClicked: BluetoothService.answer(root.entering ? code.text : "yes")
                 }
-
-                Icon {
-                    visible: btRow.modelData.connected
-                    name: "check"
-                    filled: true
-                    size: Theme.iconMd
-                    iconColor: Theme.primary
-                }
-
-                // Forget paired device button
-                Rectangle {
-                    id: forgetBtn
-                    visible: btRow.modelData.paired
-                    width: Theme.smallBtnSize
-                    height: Theme.smallBtnSize
-                    radius: height / 2
-                    color: Theme.colorTransparent
-                    activeFocusOnTab: visible || activeFocus
-
-                    Keys.onReturnPressed: event => { event.accepted = true; BluetoothService.forgetDevice(btRow.modelData); }
-                    Keys.onSpacePressed: event => { event.accepted = true; BluetoothService.forgetDevice(btRow.modelData); }
-
-                    StateLayer {
-                        radius: parent.radius
-                        hovered: forgetMouse.containsMouse
-                        pressed: forgetMouse.pressed
-                        focused: forgetBtn.activeFocus
-                        layerColor: btRow.modelData.connected ? Theme.onPrimaryContainer : Theme.onSurface
-                    }
-
-                    Icon {
-                        anchors.centerIn: parent
-                        name: "delete"
-                        size: Theme.iconSm
-                        iconColor: btRow.modelData.connected ? Theme.onPrimaryContainer : Theme.onSurfaceVariant
-                    }
-
-                    MouseArea {
-                        id: forgetMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: BluetoothService.forgetDevice(btRow.modelData)
-                    }
-                }
-            }
-
-            MouseArea {
-                id: btMouse
-                anchors.fill: parent
-                anchors.rightMargin: btRow.modelData.paired ? (Theme.smallBtnSize + Theme.spaceSm) : Theme.borderNone
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onEntered: root.selectedIndex = btRow.index
-                onClicked: root.activateDevice(btRow.modelData)
             }
         }
     }
 
-    // Empty / Off State
-    Card {
-        visible: !BluetoothService.enabled || root.displayDevices.length === 0
-        Layout.fillWidth: true
-        surfaceColor: Theme.surfaceContainerHigh
-        padding: Theme.spaceLg
-
-        Text {
-            anchors.centerIn: parent
-            width: parent.width
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WordWrap
-            text: !BluetoothService.enabled
-                ? "Bluetooth is turned off"
-                : (BluetoothService.discovering ? "Scanning for nearby devices..." : "No Bluetooth devices found")
-            color: Theme.onSurfaceVariant
-            font.family: Theme.fontUi
-            font.pixelSize: Theme.fontLabel
+    ConnectionList {
+        id: list
+        visible: !root.pairing && BluetoothService.enabled && rows.length > 0
+        rows: BluetoothService.devices.filter(d => d && d.adapter === BluetoothService.adapter).map(d => {
+            const paired = d.paired || d.bonded;
+            const title = d.name || d.deviceName || d.address;
+            const pending = BluetoothService.pending === d.dbusPath;
+            const status = pending ? ({"Unpair":"Removing…","Connect":"Connecting…","Disconnect":"Disconnecting…","Pair":"Pairing…"}[BluetoothService.operation] || "Working…")
+                : d.pairing ? "Pairing…" : d.state === BluetoothDeviceState.Connecting ? "Connecting…"
+                : d.state === BluetoothDeviceState.Disconnecting ? "Disconnecting…"
+                : d.connected ? (d.batteryAvailable ? "Connected  ·  " + Math.round(d.battery * 100) + "% battery" : "Connected")
+                : paired ? "Not connected" : "Available to pair";
+            const buttons = [d.connected ? "Disconnect" : paired ? "Connect" : "Pair"];
+            if (paired) buttons.push(d.trusted ? "Untrust" : "Trust", "Unpair");
+            else if (d.connected) buttons.push("Pair");
+            return {
+                key: d.dbusPath, device: d, title: title, subtitle: status,
+                group: d.connected ? "Connected" : paired ? "My devices" : "Nearby devices",
+                rank: d.connected ? 0 : paired ? 1 : 2,
+                icon: root.iconForDevice(d), active: d.connected, busy: BluetoothService.busy || d.pairing,
+                details: d.address + (d.trusted ? "  ·  Trusted" : ""),
+                actions: buttons, remove: "Unpair",
+                warning: "Unpair " + title + "? You’ll need to pair it again to reconnect."
+            };
+        }).sort((a,b) => a.rank - b.rank || a.title.localeCompare(b.title))
+        onChosen: (entry, action) => {
+            if (action === "Trust" || action === "Untrust") entry.device.trusted = action === "Trust";
+            else BluetoothService.perform(entry.device, action);
         }
     }
 }

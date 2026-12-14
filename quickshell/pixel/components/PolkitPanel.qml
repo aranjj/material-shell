@@ -17,46 +17,46 @@ PanelWindow {
     }
 
     readonly property var flow: polkitAgent.flow
-    property bool testMode: false
-    property bool isChecking: false
+    readonly property bool isOpen: polkitAgent.isActive && !!flow && !flow.isCompleted
+    readonly property bool ready: isOpen && flow.isResponseRequired && !submitted
+    property bool submitted: false
     property bool showPassword: false
-
-    readonly property bool isOpen: polkitAgent.isActive || testMode
     property bool panelShown: false
     property bool animOpen: false
-
-    readonly property bool flowFailed: flow ? flow.failed : false
-    readonly property bool flowCompleted: flow ? flow.isCompleted : false
+    readonly property bool flowFailed: !!flow && (flow.failed || flow.supplementaryIsError)
+    readonly property var account: flow?.selectedIdentity ?? null
 
     IpcHandler {
         target: "polkit"
         function isRegistered(): bool { return polkitAgent.isRegistered; }
-        function test(): void {
-            root.testMode = !root.testMode;
-        }
     }
 
-    onFlowFailedChanged: {
-        if (flowFailed) {
-            isChecking = false;
-            pwInput.text = "";
-            pwInput.forceActiveFocus();
-        }
+    function resetInput() {
+        showPassword = false;
+        pwInput.clear();
+        submitted = false;
+        Qt.callLater(() => {
+            if (root.ready) pwInput.forceActiveFocus();
+            else if (root.isOpen) panelCard.forceActiveFocus();
+        });
     }
 
-    onFlowCompletedChanged: {
-        if (flowCompleted) isChecking = false;
+    onFlowChanged: resetInput()
+    onAccountChanged: resetInput()
+    onReadyChanged: if (ready) Qt.callLater(() => { if (root.ready) pwInput.forceActiveFocus(); })
+
+    Connections {
+        target: root.flow
+        function onIsResponseRequiredChanged() { root.resetInput(); }
+        function onAuthenticationFailed() { root.resetInput(); }
     }
 
     onIsOpenChanged: {
+        resetInput();
         if (isOpen) {
             exitTimer.stop();
-            isChecking = false;
-            showPassword = false;
-            pwInput.text = "";
             panelShown = true;
             animOpen = true;
-            Qt.callLater(() => pwInput.forceActiveFocus());
         } else {
             animOpen = false;
             exitTimer.restart();
@@ -64,29 +64,25 @@ PanelWindow {
     }
 
     function submitAuth() {
-        if (isChecking) return;
-        if (testMode) {
-            testMode = false;
-            return;
-        }
-        if (flow) {
-            isChecking = true;
-            flow.submit(pwInput.text);
-        }
+        if (!ready) return;
+        const answer = pwInput.text;
+        submitted = true;
+        showPassword = false;
+        pwInput.clear();
+        panelCard.forceActiveFocus();
+        flow.submit(answer);
     }
 
     function cancelAuth() {
-        isChecking = false;
-        if (testMode) {
-            testMode = false;
-            return;
-        }
-        if (flow) flow.cancelAuthenticationRequest();
+        if (!isOpen) return;
+        pwInput.clear();
+        showPassword = false;
+        flow.cancelAuthenticationRequest();
     }
 
     Timer {
         id: exitTimer
-        interval: Theme.durationPanel
+        interval: Theme.durationPanelExit
         repeat: false
         onTriggered: {
             if (!root.isOpen) root.panelShown = false;
@@ -119,7 +115,13 @@ PanelWindow {
         right: true
     }
 
-    // Outside-click cancels authentication
+    Rectangle {
+        anchors.fill: parent
+        color: "black"
+        opacity: root.animOpen ? 0.36 : 0
+        Behavior on opacity { PanelMotion { opening: root.animOpen } }
+    }
+
     MouseArea {
         anchors.fill: parent
         onClicked: root.cancelAuth()
@@ -129,16 +131,13 @@ PanelWindow {
     Item {
         id: scaleBox
         anchors.centerIn: parent
-        width: Math.min(Theme.polkitWidth, Math.max(Theme.launcherPillMinWidth, parent.width - Theme.spaceXl * 2))
+        width: Math.min(Theme.polkitWidth, Math.max(0, parent.width - Theme.spaceXl * 2))
         height: bodyCol.implicitHeight + Theme.spaceLg * 2
         transformOrigin: Item.Center
         scale: root.animOpen ? 1.0 : Theme.panelEnterScale
 
         Behavior on scale {
-            NumberAnimation {
-                duration: Theme.durationPanel
-                easing.type: root.animOpen ? Theme.easingEnter : Theme.easingExit
-            }
+            PanelMotion { opening: root.animOpen }
         }
 
         // Inner card (1 NumberAnimation: opacity)
@@ -146,16 +145,14 @@ PanelWindow {
             id: panelCard
             anchors.fill: parent
             radius: Theme.radiusWindow
-            color: Theme.glassSurfaceContainer
+            color: Theme.surfaceContainer
+            Keys.onEscapePressed: root.cancelAuth()
             border.width: Theme.borderOutline
             border.color: Theme.glassBorder
             opacity: root.animOpen ? 1.0 : 0.0
 
             Behavior on opacity {
-                NumberAnimation {
-                    duration: Theme.durationPanel
-                    easing.type: root.animOpen ? Theme.easingEnter : Theme.easingExit
-                }
+                PanelMotion { opening: root.animOpen }
             }
 
             // Absorb clicks inside card
@@ -197,7 +194,7 @@ PanelWindow {
 
                         Text {
                             Layout.fillWidth: true
-                            text: "Authentication Required"
+                            text: "Authenticate"
                             color: Theme.onSurface
                             font.family: Theme.fontUi
                             font.pixelSize: Theme.fontTitle
@@ -210,14 +207,75 @@ PanelWindow {
                             color: Theme.onSurfaceVariant
                             font.family: Theme.fontUi
                             font.pixelSize: Theme.fontLabel
-                            wrapMode: Text.WordWrap
-                            maximumLineCount: 3
+                            wrapMode: Text.Wrap
+                            textFormat: Text.PlainText
+                            maximumLineCount: 6
                             elide: Text.ElideRight
                         }
                     }
                 }
 
-                // Error Banner
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: details.implicitHeight + Theme.spaceMd * 2
+                    radius: Theme.dp(18)
+                    color: Theme.surfaceContainerHigh
+                    ColumnLayout {
+                        id: details
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: Theme.spaceMd
+                        spacing: Theme.spaceXs
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Icon { name: "account_circle"; filled: true; iconColor: Theme.primary }
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.account?.username || root.account?.name || root.account?.displayName || "Administrator"
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                color: Theme.onSurface
+                                font.family: Theme.fontUi
+                                font.pixelSize: Theme.fontBody
+                                font.weight: Theme.weightMedium
+                            }
+                            Pill {
+                                visible: (root.flow?.identities.length ?? 0) > 1
+                                enabled: root.ready
+                                label: "Switch"
+                                fillColor: Theme.primaryContainer
+                                contentColor: Theme.onPrimaryContainer
+                                onClicked: {
+                                    const ids = root.flow.identities;
+                                    const index = Array.from(ids).indexOf(root.account);
+                                    root.flow.selectedIdentity = ids[(index + 1) % ids.length];
+                                }
+                            }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: root.flow?.actionId ?? ""
+                            textFormat: Text.PlainText
+                            wrapMode: Text.WrapAnywhere
+                            color: Theme.onSurfaceVariant
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fontCaption
+                        }
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    visible: !root.flowFailed && text.length > 0
+                    text: root.flow?.supplementaryMessage ?? ""
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    color: Theme.onSurfaceVariant
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fontBody
+                }
+
                 Rectangle {
                     visible: root.flowFailed
                     Layout.fillWidth: true
@@ -240,13 +298,14 @@ PanelWindow {
 
                         Text {
                             Layout.fillWidth: true
+                            textFormat: Text.PlainText
                             text: (root.flow && root.flow.supplementaryMessage && root.flow.supplementaryIsError)
                                   ? root.flow.supplementaryMessage
                                   : "Authentication failed. Please try again."
                             color: Theme.onErrorContainer
                             font.family: Theme.fontUi
                             font.pixelSize: Theme.fontCaption
-                            wrapMode: Text.WordWrap
+                            wrapMode: Text.Wrap
                         }
                     }
                 }
@@ -254,12 +313,12 @@ PanelWindow {
                 // Password Pill Input
                 Rectangle {
                     Layout.fillWidth: true
-                    height: Theme.inputHeight + Theme.spaceXs
+                    Layout.preferredHeight: Theme.inputHeight + Theme.spaceXs
                     radius: height / 2
-                    color: Theme.glassSurfaceContainerHigh
+                    color: Theme.surfaceContainerHighest
                     border.width: pwInput.activeFocus ? Theme.focusRingWidth : Theme.borderOutline
                     border.color: pwInput.activeFocus ? Theme.primary : Theme.glassBorder
-                    opacity: root.isChecking ? Theme.alphaDisabled : 1.0
+                    opacity: root.ready ? 1 : Theme.alphaDisabled
 
                     RowLayout {
                         anchors.fill: parent
@@ -274,11 +333,18 @@ PanelWindow {
                         }
 
                         TextInput {
+                            cursorDelegate: AccentCaret {}
+                            selectionColor: Theme.primary
+                            selectedTextColor: Theme.onPrimary
                             id: pwInput
+                            clip: true
+                            inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+                            Accessible.name: root.flow?.inputPrompt || "Password"
+                            onAccepted: root.submitAuth()
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             verticalAlignment: TextInput.AlignVCenter
-                            enabled: !root.isChecking
+                            enabled: root.ready
                             color: Theme.onSurface
                             font.family: Theme.fontUi
                             font.pixelSize: Theme.fontBody
@@ -287,6 +353,7 @@ PanelWindow {
                             Text {
                                 anchors.fill: parent
                                 verticalAlignment: TextInput.AlignVCenter
+                                textFormat: Text.PlainText
                                 visible: !pwInput.text
                                 text: (root.flow && root.flow.inputPrompt) ? root.flow.inputPrompt : "Password"
                                 color: Theme.onSurfaceVariant
@@ -294,19 +361,11 @@ PanelWindow {
                                 elide: Text.ElideRight
                             }
 
-                            Keys.onEscapePressed: event => {
-                                event.accepted = true;
-                                root.cancelAuth();
-                            }
-                            Keys.onReturnPressed: event => {
-                                event.accepted = true;
-                                root.submitAuth();
-                            }
                         }
 
                         Rectangle {
-                            width: Theme.smallBtnSize
-                            height: Theme.smallBtnSize
+                            Layout.preferredWidth: Theme.smallBtnSize
+                            Layout.preferredHeight: Theme.smallBtnSize
                             radius: height / 2
                             color: Theme.colorTransparent
 
@@ -325,6 +384,7 @@ PanelWindow {
 
                             MouseArea {
                                 id: eyeMouse
+                                enabled: root.ready && !root.flow.responseVisible
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
@@ -351,8 +411,8 @@ PanelWindow {
                     Pill {
                         icon: "check"
                         iconFilled: true
-                        label: root.isChecking ? "Checking..." : "Authenticate"
-                        enabled: !root.isChecking
+                        label: root.ready ? "Authenticate" : "Checking…"
+                        enabled: root.ready
                         fillColor: Theme.primary
                         contentColor: Theme.onPrimary
                         stateLayerColor: Theme.onPrimary

@@ -148,7 +148,7 @@ PanelWindow {
 
     Timer {
         id: exitTimer
-        interval: Theme.durationPanel
+        interval: Theme.durationPanelExit
         repeat: false
         onTriggered: {
             if (!root.isOpen) root.panelShown = false;
@@ -197,10 +197,7 @@ PanelWindow {
         scale: root.animOpen ? 1.0 : Theme.panelEnterScale
 
         Behavior on scale {
-            NumberAnimation {
-                duration: Theme.durationPanel
-                easing.type: root.animOpen ? Theme.easingEnter : Theme.easingExit
-            }
+            PanelMotion { opening: root.animOpen }
         }
 
         // Inner panel card (1 NumberAnimation: opacity)
@@ -214,10 +211,7 @@ PanelWindow {
             opacity: root.animOpen ? 1.0 : 0.0
 
             Behavior on opacity {
-                NumberAnimation {
-                    duration: Theme.durationPanel
-                    easing.type: root.animOpen ? Theme.easingEnter : Theme.easingExit
-                }
+                PanelMotion { opening: root.animOpen }
             }
 
             // Absorb clicks inside panel
@@ -253,6 +247,9 @@ PanelWindow {
                         }
 
                         TextInput {
+                            cursorDelegate: AccentCaret {}
+                            selectionColor: Theme.primary
+                            selectedTextColor: Theme.onPrimary
                             id: searchInput
                             Layout.fillWidth: true
                             Layout.fillHeight: true

@@ -405,7 +405,9 @@ Scope {
                         }
 
                         Rectangle {
-                            visible: !desktopWin.editMode && desktopWin.selectedIds.indexOf(desktopSlot.instance.id) >= 0
+                            opacity: !desktopWin.editMode && desktopWin.selectedIds.indexOf(desktopSlot.instance.id) >= 0 ? 1 : 0
+                            visible: opacity > 0
+                            Behavior on opacity { NumberAnimation { duration: Theme.durationState; easing.type: Theme.easingEnter } }
                             anchors.fill: parent
                             radius: Theme.radiusWindow
                             color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.18)

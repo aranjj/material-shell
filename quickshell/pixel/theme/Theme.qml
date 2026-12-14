@@ -27,6 +27,7 @@ Singleton {
     readonly property int durationWidgetSlide: 200
     readonly property int durationWidgetWheelCooldown: 300
     readonly property int durationPanel: 300
+    readonly property int durationPanelExit: 180
     readonly property int durationSliderLabel: 1200
     readonly property int durationOsd: 1500
     readonly property int durationToast: 4000
@@ -122,7 +123,7 @@ Singleton {
     readonly property int wsDotSize: dp(8)
     readonly property int wsActiveWidth: dp(24)
     readonly property int trayButtonSize: dp(32)
-    readonly property int trayIconSize: dp(20)
+    readonly property int trayIconSize: dp(18)
     readonly property int barStatusBadgeSize: dp(26)
     readonly property int screenCornerRadius: dp(20)
     readonly property color screenCornerColor: "#000000"

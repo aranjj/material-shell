@@ -153,6 +153,7 @@ WidgetBase {
                     boundsBehavior: Flickable.StopAtBounds
 
                     TextEdit {
+                        cursorDelegate: AccentCaret {}
                         id: noteEdit
                         width: noteFlick.width
                         height: Math.max(noteFlick.height, paintedHeight)

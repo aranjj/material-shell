@@ -23,3 +23,6 @@ catalog/TasksWidget 1.0 catalog/TasksWidget.qml
 catalog/NotesWidget 1.0 catalog/NotesWidget.qml
 catalog/TimerStopwatchWidget 1.0 catalog/TimerStopwatchWidget.qml
 catalog/MediaWidget 1.0 catalog/MediaWidget.qml
+catalog/WorldClockWidget 1.0 catalog/WorldClockWidget.qml
+catalog/MemoriesWidget 1.0 catalog/MemoriesWidget.qml
+SeekbarSettings 1.0 SeekbarSettings.qml

@@ -45,178 +45,119 @@ Singleton {
         onTriggered: root.refresh()
     }
 
+    property bool available: true
+    property bool refreshQueued: false
+    readonly property bool busy: actionProc.running
     Process {
         id: statusProc
-        command: ["sh", "-c", "nmcli -t -f WIFI general; echo '---ETH---'; nmcli -t -f TYPE,STATE dev | grep '^ethernet:connected' || true; echo '---SAVED---'; nmcli -t -f NAME,TYPE connection show | awk -F: '$2==\"802-11-wireless\"{print $1}'; echo '---WIFI---'; nmcli -t -f ACTIVE,SSID,SIGNAL,SECURITY dev wifi list"]
+        command: ["python3", decodeURIComponent(Qt.resolvedUrl("../scripts/wifi-status.py").toString().slice(7))]
         running: true
         stdout: StdioCollector {
             onStreamFinished: {
-                const raw = text;
-                const sections = raw.split("---ETH---\n");
-                if (sections.length < 2) return;
-
-                const radio = sections[0].trim();
-                root.wifiEnabled = (radio === "enabled");
-
-                const afterEth = sections[1].split("---SAVED---\n");
-                root.ethernetConnected = afterEth[0].trim().length > 0;
-                if (afterEth.length < 2) return;
-
-                const afterSaved = afterEth[1].split("---WIFI---\n");
-                const savedMap = {};
-                const savedLines = afterSaved[0].trim().split("\n");
-                for (let i = 0; i < savedLines.length; i++) {
-                    const name = savedLines[i].trim();
-                    if (name) savedMap[name] = true;
-                }
-
-                const wifiLines = (afterSaved[1] || "").trim().split("\n");
-                const seen = {};
-                const list = [];
-                let foundActive = false;
-                let nextSsid = "";
-                let nextSig = 0;
-
-                for (let i = 0; i < wifiLines.length; i++) {
-                    const line = wifiLines[i];
-                    if (!line) continue;
-                    // Split on unescaped colons
-                    const parts = line.replace(/\\:/g, "\u0000").split(":");
-                    if (parts.length < 4) continue;
-                    const active = parts[0] === "yes";
-                    const name = parts[1].replace(/\u0000/g, ":");
-                    const sig = parseInt(parts[2]) || 0;
-                    const sec = parts[3].replace(/\u0000/g, ":");
-                    if (!name) continue;
-
-                    if (active) {
-                        foundActive = true;
-                        nextSsid = name;
-                        nextSig = sig;
-                    }
-                    if (!seen[name]) {
-                        seen[name] = true;
-                        list.push({
-                            ssid: name,
-                            signal: sig,
-                            security: sec,
-                            active: active,
-                            saved: !!savedMap[name]
-                        });
-                    }
-                }
-
-                root.signal = nextSig;
-                root.ssid = nextSsid;
-                root.connected = foundActive;
-
-                list.sort((a, b) => {
-                    if (a.active !== b.active) return a.active ? -1 : 1;
-                    if (a.saved !== b.saved) return a.saved ? -1 : 1;
-                    return b.signal - a.signal;
-                });
-                root.networks = list;
+                if (!text.trim()) return;
+                const data = JSON.parse(text);
+                const current = data.networks.find(n => n.active);
+                root.available = data.available;
+                root.wifiEnabled = data.enabled;
+                root.ethernetConnected = data.ethernet;
+                root.signal = current?.signal ?? 0;
+                root.ssid = current?.ssid ?? "";
+                root.connected = !!current;
+                root.networks = data.networks;
+            }
+        }
+        onExited: code => {
+            if (code !== 0) root.connectError = "Could not read NetworkManager status.";
+            if (root.refreshQueued) {
+                root.refreshQueued = false;
+                refreshDebounce.restart();
             }
         }
     }
 
     Process {
         id: actionProc
-        command: ["sh", "-c", ""]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                root.scanning = false;
-                root.refresh();
-            }
+        property string secret: ""
+        property string failure: ""
+        stdinEnabled: true
+        stdout: SplitParser { onRead: data => {} }
+        onStarted: {
+            if (secret) write(secret + "\n");
+            secret = "";
+            stdinEnabled = false;
         }
-        onExited: (code, status) => {
-            root.scanning = false;
-            root.refresh();
-        }
-    }
-
-    Process {
-        id: connectProc
-        command: ["sh", "-c", ""]
-        stderr: StdioCollector {
-            onStreamFinished: {
-                if (connectProc._lastExit !== 0 && text.trim().length > 0) {
-                    root.connectError = text.trim();
-                }
-            }
-        }
-        property int _lastExit: 0
-        onExited: (code, status) => {
-            _lastExit = code;
+        onExited: code => {
+            secret = "";
             root.connecting = false;
             root.connectingSsid = "";
-            if (code === 0) {
-                root.connectError = "";
-            } else if (!root.connectError) {
-                root.connectError = "Failed to connect";
-            }
+            if (code !== 0) root.connectError = failure;
             root.refresh();
         }
     }
-
+    Process {
+        id: scanProc
+        command: ["nmcli", "device", "wifi", "rescan"]
+        onExited: code => {
+            if (code !== 0 && root.wifiEnabled) root.connectError = "Scan unavailable. Try again shortly.";
+            scanDelay.restart();
+        }
+    }
+    Timer {
+        id: scanDelay
+        interval: 2200
+        onTriggered: { root.scanning = false; root.refresh(); }
+    }
     function refresh() {
-        statusProc.running = false;
-        statusProc.running = true;
+        if (statusProc.running) refreshQueued = true;
+        else statusProc.running = true;
     }
-
-    function toggleWifi() {
-        setWifiEnabled(!wifiEnabled);
-    }
-
-    function setWifiEnabled(state) {
-        const next = !!state;
-        wifiEnabled = next;
-        actionProc.running = false;
-        actionProc.command = ["nmcli", "radio", "wifi", next ? "on" : "off"];
-        actionProc.running = true;
-        console.log("QS_DEBUG [Network]", "setWifiEnabled=" + next);
-    }
-
-    function scan() {
-        if (!wifiEnabled) return;
-        scanning = true;
-        actionProc.running = false;
-        actionProc.command = ["nmcli", "device", "wifi", "rescan"];
-        actionProc.running = true;
-    }
-
-    function connect(targetSsid, password, hidden) {
-        if (!targetSsid) return;
+    function run(args, error, password) {
+        if (busy) return;
         connectError = "";
+        actionProc.failure = error;
+        actionProc.secret = password || "";
+        actionProc.stdinEnabled = !!password;
+        actionProc.command = ["nmcli", "--wait", "35"].concat(args);
+        actionProc.running = true;
+    }
+    function toggleWifi() { setWifiEnabled(!wifiEnabled); }
+    function setWifiEnabled(state) {
+        run(["radio", "wifi", state ? "on" : "off"], "Could not change Wi-Fi power.");
+    }
+    function scan() {
+        if (!wifiEnabled || scanning || busy) return;
+        connectError = "";
+        scanning = true;
+        scanProc.running = true;
+    }
+    function connect(targetSsid, password, hidden, uuid) {
+        if (!targetSsid || busy) return;
         connecting = true;
         connectingSsid = targetSsid;
-        const args = ["nmcli", "device", "wifi", "connect", targetSsid];
-        if (password && password.length > 0) {
-            args.push("password");
-            args.push(password);
-        }
-        if (hidden) {
-            args.push("hidden");
-            args.push("yes");
-        }
-        connectProc.running = false;
-        connectProc.command = args;
-        connectProc.running = true;
-        console.log("QS_DEBUG [Network]", "connect=" + targetSsid);
+        const args = uuid ? ["connection", "up", "uuid", uuid]
+                          : ["device", "wifi", "connect", targetSsid];
+        if (password) args.unshift("--ask");
+        if (hidden) args.push("hidden", "yes");
+        run(args, "Could not connect. Check the password and signal, then retry.", password);
     }
-
-    function disconnect() {
-        actionProc.running = false;
-        actionProc.command = ["sh", "-c", "dev=$(nmcli -t -f DEVICE,TYPE dev | awk -F: '$2==\"wifi\"{print $1; exit}'); [ -n \"$dev\" ] && nmcli device disconnect \"$dev\""];
-        actionProc.running = true;
-        console.log("QS_DEBUG [Network]", "disconnect");
+    function disconnect(iface) {
+        if (iface) run(["device", "disconnect", iface], "Could not disconnect.");
     }
-
-    function forget(targetSsid) {
-        if (!targetSsid) return;
-        actionProc.running = false;
-        actionProc.command = ["nmcli", "connection", "delete", "id", targetSsid];
-        actionProc.running = true;
-        console.log("QS_DEBUG [Network]", "forget=" + targetSsid);
+    function forget(uuid) {
+        if (uuid) run(["connection", "delete", "uuid", uuid], "Could not forget this network.");
+    }
+    // Profile edits do not interrupt connectivity or disable the entire page.
+    Process {
+        id: autoJoinProc
+        onExited: code => {
+            if (code !== 0) root.connectError = "Could not update auto-join.";
+            root.refresh();
+        }
+    }
+    function setAutoJoin(uuid, enabled) {
+        if (!uuid || busy || autoJoinProc.running) return;
+        connectError = "";
+        autoJoinProc.command = ["nmcli", "connection", "modify", "uuid", uuid, "connection.autoconnect", enabled ? "yes" : "no"];
+        autoJoinProc.running = true;
     }
 }

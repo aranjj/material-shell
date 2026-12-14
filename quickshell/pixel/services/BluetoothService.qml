@@ -3,6 +3,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Bluetooth
+import Quickshell.Io
 
 Singleton {
     id: root
@@ -68,27 +69,57 @@ Singleton {
         adapter.discovering = !adapter.discovering;
     }
 
-    function connectDevice(device) {
-        if (!device) return;
-        console.log("QS_DEBUG [Bluetooth]", "connectDevice=" + (device.name || device.address));
-        device.connect();
-    }
+    property string pending: ""
+    property string operation: ""
+    property string prompt: ""
+    property string kind: ""
+    property string errorText: ""
+    property string targetName: ""
+    readonly property bool busy: job.running
 
-    function disconnectDevice(device) {
-        if (!device) return;
-        console.log("QS_DEBUG [Bluetooth]", "disconnectDevice=" + (device.name || device.address));
-        device.disconnect();
+    function perform(device, action) {
+        if (!device || busy || !enabled) return;
+        pending = device.dbusPath;
+        targetName = device.name || device.deviceName || device.address;
+        operation = action;
+        prompt = "";
+        kind = "";
+        errorText = "";
+        job.command = ["python3", decodeURIComponent(Qt.resolvedUrl("../scripts/bluetooth-action.py").toString().slice(7)), action, pending];
+        job.running = true;
     }
-
-    function pairDevice(device) {
-        if (!device) return;
-        console.log("QS_DEBUG [Bluetooth]", "pairDevice=" + (device.name || device.address));
-        device.pair();
+    function answer(value) {
+        if (!busy || operation !== "Pair") return;
+        job.write(JSON.stringify(value) + "\n");
+        kind = "";
+        prompt = "";
     }
-
-    function forgetDevice(device) {
-        if (!device) return;
-        console.log("QS_DEBUG [Bluetooth]", "forgetDevice=" + (device.name || device.address));
-        device.forget();
+    function cancelPair() {
+        if (busy && operation === "Pair") {
+            operation = "Cancel";
+            job.write("cancel\n");
+        }
+    }
+    Process {
+        id: job
+        stdinEnabled: true
+        stdout: SplitParser {
+            onRead: data => {
+                const event = JSON.parse(data);
+                if (event.kind === "error") root.errorText = event.message;
+                else {
+                    root.kind = event.kind;
+                    root.prompt = event.message;
+                }
+            }
+        }
+        onExited: code => {
+            if (root.operation === "Cancel") root.errorText = "";
+            else if (code !== 0 && !root.errorText) root.errorText = "Bluetooth request failed. Try again.";
+            root.pending = "";
+            root.operation = "";
+            root.kind = "";
+            root.prompt = "";
+        }
     }
 }

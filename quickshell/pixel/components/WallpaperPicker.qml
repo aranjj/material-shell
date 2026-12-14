@@ -93,7 +93,7 @@ PanelWindow {
 
     Timer {
         id: exitTimer
-        interval: Theme.durationPanel
+        interval: Theme.durationPanelExit
         repeat: false
         onTriggered: root.panelShown = false
     }
@@ -135,10 +135,10 @@ PanelWindow {
         anchors.centerIn: parent
         width: Math.min(Theme.dp(1060), root.width - Theme.dp(48))
         height: Math.min(Theme.dp(720), root.height - Theme.dp(100))
-        scale: root.animOpen ? 1 : 0.96
+        scale: root.animOpen ? 1 : Theme.panelEnterScale
         opacity: root.animOpen ? 1 : 0
-        Behavior on scale { NumberAnimation { duration: Theme.durationPanel; easing.type: Easing.OutCubic } }
-        Behavior on opacity { NumberAnimation { duration: Theme.durationPanel } }
+        Behavior on scale { PanelMotion { opening: root.animOpen } }
+        Behavior on opacity { PanelMotion { opening: root.animOpen } }
         Rectangle {
             anchors.fill: parent
             radius: Theme.dp(32)
@@ -305,13 +305,15 @@ PanelWindow {
                             spacing: Theme.spaceSm
                             Icon { name: "search"; size: Theme.iconMd; iconColor: Theme.onSurfaceVariant }
                             TextInput {
+                                cursorDelegate: AccentCaret {}
+                                selectedTextColor: Theme.onPrimary
                                 id: searchInput
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 verticalAlignment: TextInput.AlignVCenter
                                 clip: true
                                 color: Theme.onSurface
-                                selectionColor: Theme.primaryContainer
+                                selectionColor: Theme.primary
                                 font.family: Theme.fontUi
                                 font.pixelSize: Theme.fontBody
                                 text: root.query

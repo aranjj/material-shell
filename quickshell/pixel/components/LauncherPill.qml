@@ -20,12 +20,10 @@ Scope {
     property bool inlineModeActive: false
     property string query: ""
     property int selectedIndex: 0
-    property bool hoverSelectArmed: false
 
     readonly property bool isCalcMode: query.trim().startsWith("=") || LauncherService.looksLikeMath(query)
     readonly property bool isShellMode: query.trim().startsWith(">")
     readonly property bool isWebMode: query.trim().startsWith("?")
-    readonly property bool isFileMode: query.trim().startsWith("/") || query.trim().startsWith("~")
     readonly property bool isAssistantMode: query.trim().startsWith("@")
 
     IpcHandler {
@@ -42,9 +40,10 @@ Scope {
         if (isOpen) {
             exitTimer.stop();
             inlineModeActive = isInlineOpen;
+            contextRow = null;
+            Hyprland.refreshToplevels();
             query = "";
             selectedIndex = 0;
-            hoverSelectArmed = false;
             LauncherService.evaluateCalc("");
             panelShown = true;
             animOpen = true;
@@ -55,201 +54,244 @@ Scope {
         }
     }
 
-    onQueryChanged: {
-        selectedIndex = 0;
-        hoverSelectArmed = false;
-        const trimmed = query.trim();
-        if (trimmed.startsWith("=")) {
-            LauncherService.evaluateCalc(trimmed.substring(1));
-        } else if (LauncherService.looksLikeMath(trimmed)) {
-            LauncherService.evaluateCalc(trimmed);
-        } else {
-            LauncherService.evaluateCalc("");
-        }
-        LauncherService.searchFiles(trimmed);
+    property var contextRow: null
+    property int previousIndex: 0
+    readonly property string scopeName: {
+        const match = query.trim().match(/^(app|file|win|action):/i);
+        return match ? match[1].toLowerCase() : "";
     }
+    readonly property string term: scopeName ? query.trim().slice(scopeName.length + 1).trim() : query.trim()
+    readonly property bool pathMode: term.startsWith("/") || term.startsWith("~")
+    readonly property bool calcMode: !scopeName && isCalcMode
+    readonly property var selected: resultRows[selectedIndex] || null
 
+    onQueryChanged: {
+        contextRow = null;
+        selectedIndex = 0;
+        const raw = query.trim();
+        const mode = raw.match(/^(app|file|win|action):/i)?.[1]?.toLowerCase() || "";
+        const text = mode ? raw.slice(mode.length + 1).trim() : raw;
+        const math = !mode && LauncherService.looksLikeMath(raw);
+        LauncherService.evaluateCalc(math ? raw.replace(/^=/, "") : "");
+        const browse = text.startsWith("/") || text.startsWith("~");
+        const local = !mode && !math && !LauncherService.browserUrl(raw) && !/^(?:[>@?]|(?:task|timer|volume|brightness)\s|www\.)/i.test(raw) && !raw.includes("://") && raw !== "help";
+        LauncherService.searchFiles(mode === "file" || (local && (browse || text.length >= 3)) ? text : "");
+        Qt.callLater(() => resultList.positionViewAtBeginning());
+    }
+    onResultRowsChanged: if (selectedIndex >= resultRows.length) selectedIndex = 0
+
+    function fill(value) {
+        query = value;
+        searchInput.forceActiveFocus();
+        searchInput.cursorPosition = value.length;
+    }
+    function action(title, iconName, run, subtitle = "Quick action") {
+        return {kind:"action", title, iconName, run, subtitle};
+    }
+    function hint(title, subtitle, iconName = "info") {
+        return {kind:"hint", title, subtitle, iconName};
+    }
+    function suggestions() {
+        return [
+            ["app:", "Applications", "Search by name, initials or keyword", "apps"],
+            ["win:", "Open windows", "Switch workspaces or restore a minimized window", "filter_none"],
+            ["file:", "Files and folders", "Search your home folder or browse ~/ with Tab", "folder"],
+            ["action:", "Quick actions", "Settings, audio, display and more", "tune"],
+            ["=", "Calculate or convert", "Try 12 km to mi or sqrt(144) · Enter copies", "calculate"],
+            ["volume ", "Set volume", "Try volume 35 or brightness 70", "volume_up"],
+            ["timer ", "Set a timer", "Try timer 15m or timer 45s", "timer"],
+            ["task ", "Add a task", "Type a reminder for the Tasks widget", "task_alt"],
+            ["?", "Search the web", "Ctrl + Enter searches the web directly", "travel_explore"],
+            ["@", "Ask Agent", "Send a question to the assistant", "auto_awesome"],
+            [">", "Run a command", "Run in the background or in a terminal", "terminal"]
+        ].map(a => ({kind:"fill", value:a[0], title:a[0]+"   "+a[1], subtitle:a[2], iconName:a[3]}));
+    }
+    function quickActions(q) {
+        const entries = [
+            ["Wi-Fi", "wifi", "wifi internet network wireless", () => ShellState.openQuickSettingsPage("wifi")],
+            ["Bluetooth", "bluetooth", "bt headphones devices pair", () => ShellState.openQuickSettingsPage("bluetooth")],
+            ["Sound settings", "volume_up", "audio volume speaker input output", () => ShellState.openQuickSettingsPage("audio")],
+            ["Quick settings", "tune", "controls", () => ShellState.openQuickSettingsPage("main")],
+            ["Settings", "settings", "preferences", () => ShellState.openSettings()],
+            ["Clipboard history", "content_paste", "paste", () => ShellState.openClipboard()],
+            ["Emoji picker", "emoji_emotions", "symbols", () => ShellState.openEmojis()],
+            ["Screenshot", "screenshot_monitor", "capture snip", () => ShellState.openScreenshot()],
+            ["Wallpaper picker", "wallpaper", "background", () => ShellState.toggleWallpaper()],
+            ["App drawer", "apps", "applications", () => ShellState.openAppDrawer()],
+            ["Window overview", "dashboard", "workspaces", () => ShellState.openOverview()],
+            ["Notification center", "notifications", "alerts", () => ShellState.openNotifications()],
+            ["Add widgets", "widgets", "gallery", () => ShellState.openWidgetGallery()],
+            ["Toggle Do Not Disturb", "notifications_off", "dnd silence", () => NotificationService.toggleDnd()],
+            ["Toggle night light", "nightlight", "blue light", () => NightLightService.toggle()],
+            ["Toggle dark mode", "dark_mode", "theme light mode", () => ThemeModeService.toggle()],
+            ["Toggle keep awake", "coffee", "caffeine", () => CaffeineService.toggle()],
+            ["Toggle microphone mute", "mic", "mic unmute", () => AudioService.toggleMicMute()],
+            ["Toggle sound mute", "volume_off", "mute unmute", () => AudioService.toggleMute()],
+            ["Play or pause", "play_arrow", "music media", () => MediaService.togglePlaying()],
+            ["Next track", "skip_next", "skip song", () => MediaService.next()],
+            ["Previous track", "skip_previous", "song", () => MediaService.previous()]
+        ];
+        for (const tab of ["appearance","effects","lockscreen","modules","dock","system"]) {
+            entries.push([tab === "lockscreen" ? "Lock screen settings" : tab[0].toUpperCase()+tab.slice(1)+" settings",
+                "settings",tab, () => ShellState.openSettingsTab(tab)]);
+        }
+        const normalize = s => s.toLowerCase().replace(/[\s-]+/g,"");
+        const key = normalize(q);
+        return entries.map((e, order) => {
+            const name = normalize(e[0]);
+            const score = !key ? 1 : name === key ? 1100 : name.startsWith(key) ? 600
+                : e[2].split(" ").includes(key) ? 510 : name.includes(key) || normalize(e[2]).includes(key) ? 300 : 0;
+            return Object.assign(action(e[0], e[1], e[3]), {score, order});
+        }).filter(a => a.score > 0).sort((a,b) => b.score-a.score || a.order-b.order);
+    }
+    function windowRows(q) {
+        const rows = [];
+        for (const w of Hyprland.toplevels.values) {
+            const info = w.lastIpcObject || {};
+            const name = info.class || w.wayland?.appId || "";
+            const title = w.title || info.title || name;
+            const address = String(w.address || info.address || "").replace(/^0x/,"");
+            if (!title || !/^[a-fA-F0-9]+$/.test(address)) continue;
+            const score = Math.max(LauncherService.fuzzyScore(q,title),LauncherService.fuzzyScore(q,name));
+            if (score <= 0) continue;
+            const ws = info.workspace?.name || w.workspace?.name;
+            rows.push({kind:"window", title, address, score, iconName:"filter_none",
+                subtitle:"Switch to " + name + (ws ? (ws === "special:pixel-minimized" ? " · Minimized" : " · Workspace "+ws) : "")});
+        }
+        return rows.sort((a,b) => b.score-a.score);
+    }
+    function contextActions(row) {
+        const result = [Object.assign({},row,{subtitle:"Open · Esc to go back"})];
+        if (row.kind === "app") {
+            const app = row.app;
+            if (!app) return [];
+            result.push(action(ConfigService.isPinned(app) ? "Unpin from dock" : "Pin to dock","push_pin",() => ConfigService.togglePin(app)));
+            for (const a of app.actions || [])
+                result.push(action(a.name, "open_in_new", () => a.execute(), row.title));
+            result.push(action("Copy application ID", "content_copy", () => LauncherService.copyText(app.id)));
+        } else if (row.kind === "file") {
+            result.push(action("Open containing folder","folder_open",() => LauncherService.openFile(row.path.slice(0,row.path.lastIndexOf("/")) || "/")));
+            result.push(action("Copy path","content_copy",() => LauncherService.copyText(row.path)));
+            if (row.isDir) result.push(action("Open terminal here","terminal",() => Quickshell.execDetached(["kitty","--directory",row.path])));
+        }
+        result.push(action("Copy name","content_copy",() => LauncherService.copyText(row.title)));
+        return result;
+    }
+    function more(row) {
+        if (!row || !["app","file","window"].includes(row.kind) || contextRow) return;
+        previousIndex = selectedIndex;
+        selectedIndex = 0;
+        contextRow = row;
+        resultList.positionViewAtBeginning();
+    }
+    function back() {
+        if (!contextRow) { ShellState.closePanel(); return; }
+        contextRow = null;
+        selectedIndex = Math.max(0,Math.min(previousIndex,resultRows.length-1));
+        resultList.positionViewAtIndex(selectedIndex,ListView.Contain);
+    }
     readonly property var resultRows: {
-        const trimmed = query.trim();
-        if (trimmed.length === 0) return [];
-
-        if (trimmed.startsWith("=")) {
-            const expr = trimmed.substring(1).trim();
-            if (!expr) {
-                return [{
-                    kind: "calc_hint",
-                    title: "Type a math expression after =",
-                    subtitle: "Powered by qalc (e.g. =sqrt(144), =15% * 850)",
-                    iconName: "calculate"
-                }];
-            }
-            const res = LauncherService.calcPending ? "Calculating..." : (LauncherService.calcResult || "...");
-            return [{
-                kind: "calc",
-                title: "= " + res,
-                subtitle: "Calculator · Press Enter to copy",
-                iconName: "calculate"
-            }];
+        if (!isOpen && !panelShown) return [];
+        if (contextRow) return contextActions(contextRow);
+        const q = term;
+        if (!query.trim()) return [];
+        if (q.toLowerCase() === "help" && !scopeName) return suggestions();
+        if (!scopeName && /^(timer|task|brightness|volume)$/i.test(q)) {
+            const example = { timer: "15m", task: "Buy coffee", brightness: "60", volume: "35" }[q.toLowerCase()];
+            return [{kind:"fill", value:q+" ", title:q+" "+example, subtitle:"Example · Enter to start typing", iconName:"edit"}];
         }
-
         if (isShellMode) {
-            const cmd = trimmed.replace(/^>+/, "").trim();
-            if (!cmd) {
-                return [{
-                    kind: "shell_hint",
-                    title: "Type a shell command after >",
-                    subtitle: "Example: >kitty or >pkill firefox",
-                    iconName: "terminal"
-                }];
-            }
-            return [
-                {
-                    kind: "shell",
-                    cmd: cmd,
-                    inTerminal: false,
-                    title: "Run: " + cmd,
-                    subtitle: "Execute command in background",
-                    iconName: "terminal"
-                },
-                {
-                    kind: "shell",
-                    cmd: cmd,
-                    inTerminal: true,
-                    title: "Run in terminal: " + cmd,
-                    subtitle: "Open in kitty",
-                    iconName: "open_in_new"
-                }
-            ];
+            const cmd = q.slice(1).trim();
+            return cmd ? [false,true].map(t => ({kind:"shell",cmd,inTerminal:t,title:cmd,subtitle:t?"Run in terminal":"Run in background",iconName:"terminal"}))
+                       : [hint("Run a command", "Type a shell command after >","terminal")];
         }
-
-        if (isWebMode) {
-            const wq = trimmed.substring(1).trim();
-            return [{
-                kind: "web",
-                webQuery: wq,
-                title: wq ? ("Search web: " + wq) : "Type query after ?",
-                subtitle: wq ? "Open default browser search" : "Example: ?material you guidelines",
-                iconName: "travel_explore"
-            }];
+        if (isWebMode) return q.length > 1 ? [web(q.slice(1).trim())] : [hint("Search the web","Type a query after ?")];
+        if (isAssistantMode) return [{kind:"assistant",prompt:q.slice(1).trim(),title:"Ask "+AssistantService.activeAgent,subtitle:q.slice(1).trim() || "Open assistant",iconName:"auto_awesome"}];
+        const url = scopeName ? "" : LauncherService.browserUrl(q);
+        if (url) return [
+            action("Open in browser", "open_in_browser", () => Quickshell.execDetached(["xdg-open", url]), url),
+            web(q),
+            action("Copy URL", "content_copy", () => LauncherService.copyText(url), url)
+        ];
+        if (calcMode) {
+            const result = LauncherService.calcResult;
+            return [result ? {kind:"calc",title:result,subtitle:"Calculator · Enter to copy",iconName:"calculate"}
+                : hint(LauncherService.calcPending ? "Calculating…" : "Calculate or convert", "Try =sqrt(144) or 12 km to mi","calculate")];
         }
-
-        if (isAssistantMode) {
-            const aq = trimmed.substring(1).trim();
-            return [{
-                kind: "assistant",
-                prompt: aq,
-                title: aq ? ("Ask " + AssistantService.activeAgent + ": " + aq) : ("Open " + AssistantService.activeAgent),
-                subtitle: aq ? "Send prompt to Assistant drawer" : "Example: @Summarize system status",
-                iconName: "auto_awesome"
-            }];
+        const files = LauncherService.fileResults.map(f => ({kind:"file",path:f.path,isDir:f.isDir,title:f.name,
+            subtitle:f.path.replace(LauncherService.homeDir+"/","~/"),iconName:f.isDir?"folder":"description"}));
+        if (scopeName === "file" || (!scopeName && pathMode)) {
+            if (!q) return [{kind:"fill",value:"~/",title:"Browse home folder",subtitle:"Or type a file name",iconName:"home"}];
+            if (files.length) return files;
+            return [hint(LauncherService.filePending?"Searching…":"No matching files","Try a shorter name or browse ~/","folder")];
         }
-
-        if (isFileMode) {
-            const files = LauncherService.fileResults || [];
-            const fRows = [];
-            for (let i = 0; i < files.length; i++) {
-                fRows.push({
-                    kind: "file",
-                    path: files[i].path,
-                    title: files[i].name,
-                    subtitle: files[i].path,
-                    iconName: "description"
-                });
-            }
-            if (fRows.length === 0) {
-                fRows.push({
-                    kind: "file",
-                    path: trimmed.startsWith("~") ? (LauncherService.homeDir + trimmed.substring(1)) : trimmed,
-                    title: "Open path: " + trimmed,
-                    subtitle: "File / directory",
-                    iconName: "folder_open"
-                });
-            }
-            return fRows;
-        }
-
+        if (scopeName === "win") { const matches = windowRows(q); return matches.length ? matches : [hint("No matching windows","Try win: to see all open windows")]; }
+        if (scopeName === "action") { const matches = quickActions(q); return matches.length ? matches : [hint("No matching actions","Try action: to see all actions")]; }
+        const apps = LauncherService.searchApps(q,scopeName ? 50 : 6).map(a => ({
+            kind:"app", app:a, title:a.name || a.id, subtitle:a.genericName || a.comment || "Application"}));
+        if (scopeName === "app") return apps.length ? apps : [hint("No matching applications","Try app: to see suggestions")];
         const out = [];
-
-        // Auto-detected math result at top
-        if (LauncherService.looksLikeMath(trimmed)) {
-            const res = LauncherService.calcPending ? "Calculating..." : (LauncherService.calcResult || "...");
-            out.push({
-                kind: "calc",
-                title: "= " + res,
-                subtitle: "Calculator · Press Enter to copy",
-                iconName: "calculate"
-            });
+        const timer = q.match(/^timer\s+(\d+(?:\.\d+)?)\s*(h|hr|hours?|m|min|minutes?|s|sec|seconds?)?$/i);
+        if (timer) {
+            const unit = (timer[2] || "m")[0].toLowerCase();
+            const seconds = Math.round(Number(timer[1]) * (unit === "h" ? 3600 : unit === "s" ? 1 : 60));
+            if (seconds < 10 || seconds > 86400) return [hint("Choose 10 seconds to 24 hours","Example · timer 15m")];
+            return [action((TimerService.timerRunning?"Replace timer · ":"Start timer · ")+TimerService.formatClock(seconds),"timer",
+                () => {TimerService.setTimerDuration(seconds);TimerService.startTimer();},"Timer widget")];
         }
-
-        const appCap = trimmed ? Math.max(1, Theme.launcherMaxRows - (out.length + 2)) : Theme.launcherMaxRows;
-        const apps = LauncherService.searchApps(trimmed, appCap);
-        for (let i = 0; i < apps.length; i++) {
-            const a = apps[i];
-            out.push({
-                kind: "app",
-                app: a,
-                title: a.name || a.id,
-                subtitle: a.comment || a.genericName || ""
-            });
+        if (/^task\s+./i.test(q)) return [action("Add task · "+q.slice(5),"task_alt",()=>TasksService.addTask(q.slice(5).trim()),"Tasks widget")];
+        const level = q.match(/^(volume|brightness)\s+(\d{1,3})%?$/i);
+        if (level && Number(level[2]) > 100) return [hint("Choose a value from 0 to 100","Example · volume 35")];
+        if (level) {
+            const audio = level[1].toLowerCase() === "volume";
+            return [action("Set "+level[1]+" to "+level[2]+"%",audio?"volume_up":"brightness_6",
+                () => audio ? AudioService.setVolume(Number(level[2])/100) : BrightnessService.setBrightness(Number(level[2])/100))];
         }
-
-        // For any non-empty query, include Run Command and Web Search options
-        if (trimmed.length > 0) {
-            if (out.length < Theme.launcherMaxRows) {
-                out.push({
-                    kind: "shell",
-                    cmd: trimmed,
-                    inTerminal: false,
-                    title: "Run command: " + trimmed,
-                    subtitle: "Execute in shell",
-                    iconName: "terminal"
-                });
-            }
-            if (out.length < Theme.launcherMaxRows) {
-                out.push({
-                    kind: "web",
-                    webQuery: trimmed,
-                    title: "Search web for \"" + trimmed + "\"",
-                    subtitle: "Search in default browser",
-                    iconName: "travel_explore"
-                });
-            }
-        }
-
+        const actions = quickActions(q);
+        const windows = windowRows(q);
+        const exact = actions.filter(a => a.score >= 1000);
+        const topApps = apps.slice(0,3);
+        const matches = actions.filter(a=>a.score<1000).slice(0,2);
+        const strong = matches.filter(a=>a.score>=510);
+        const firstApp = topApps[0]?.title.toLowerCase().startsWith(q.toLowerCase()) ? topApps.shift() : null;
+        out.push(...exact);
+        if (firstApp) out.push(firstApp);
+        out.push(...strong, ...windows.slice(0,1), ...topApps, ...matches.filter(a=>a.score<510), ...windows.slice(1,2));
+        if (!out.length && LauncherService.filePending) out.push(hint("Searching files…","Local results","folder"));
+        out.push(...files.slice(0,6),...apps.slice(3));
+        if (files.length > 6) out.push({kind:"fill",value:"file:"+q,title:"Show more files",subtitle:"Filter to files and folders",iconName:"folder_open"});
+        if (!LauncherService.filePending) out.push(web(q));
         return out;
     }
-
+    function web(q) {
+        return {kind:"web",webQuery:q,title:"Search the web for “"+q+"”",subtitle:"Open in browser",iconName:"travel_explore"};
+    }
     function activateRow(row) {
-        if (!row) return;
-        if (row.kind === "calc") {
-            LauncherService.copyCalcResult();
-            ShellState.closePanel();
-        } else if (row.kind === "shell") {
-            if (!row.cmd) return;
-            LauncherService.runShellCommand(row.cmd, !!row.inTerminal);
-            ShellState.closePanel();
-        } else if (row.kind === "web") {
-            if (!row.webQuery) return;
-            LauncherService.searchWeb(row.webQuery);
-            ShellState.closePanel();
-        } else if (row.kind === "file") {
-            if (!row.path) return;
-            LauncherService.openFile(row.path);
-            ShellState.closePanel();
-        } else if (row.kind === "assistant") {
+        if (!row || row.kind === "hint") return;
+        if (row.kind === "fill") { fill(row.value); return; }
+        ShellState.closePanel();
+        switch (row.kind) {
+        case "action": row.run(); break;
+        case "calc": LauncherService.copyText(row.title); break;
+        case "shell": LauncherService.runShellCommand(row.cmd,row.inTerminal); break;
+        case "web": LauncherService.searchWeb(row.webQuery); break;
+        case "file": LauncherService.openFile(row.path); break;
+        case "app": LauncherService.launchApp(row.app); break;
+        case "window":
+            Quickshell.execDetached(["python3",decodeURIComponent(Qt.resolvedUrl("../scripts/window-action.py").toString().slice(7)),"activate","0x"+row.address]);
+            break;
+        case "assistant":
             ShellState.openAssistant();
             if (row.prompt) AssistantService.sendPrompt(row.prompt);
-        } else if (row.kind === "app") {
-            LauncherService.launchApp(row.app);
-            ShellState.closePanel();
+            break;
         }
     }
 
     Timer {
         id: exitTimer
-        interval: Theme.durationPanel
+        interval: Theme.durationPanelExit
         repeat: false
-        onTriggered: root.panelShown = false
+        onTriggered: { root.panelShown = false; root.contextRow = null; root.query = ""; }
     }
 
     // ── Bottom Shelf (Left Search Pill + Centered Dock, above tiled windows) ─
@@ -569,10 +611,7 @@ Scope {
             scale: root.animOpen ? 1.0 : Theme.panelEnterScale
 
             Behavior on scale {
-                NumberAnimation {
-                    duration: Theme.durationPanel
-                    easing.type: root.animOpen ? Theme.easingEnter : Theme.easingExit
-                }
+                PanelMotion { opening: root.animOpen }
             }
 
             // Smooth height & clip wrapper (1 NumberAnimation: height)
@@ -601,10 +640,7 @@ Scope {
                     opacity: root.animOpen ? 1.0 : 0.0
 
                     Behavior on opacity {
-                        NumberAnimation {
-                            duration: Theme.durationPanel
-                            easing.type: root.animOpen ? Theme.easingEnter : Theme.easingExit
-                        }
+                        PanelMotion { opening: root.animOpen }
                     }
 
                     // Frosted glass card background (1 NumberAnimation: radius)
@@ -671,7 +707,11 @@ Scope {
                             }
 
                             TextInput {
+                                cursorDelegate: AccentCaret {}
+                                selectionColor: Theme.primary
+                                selectedTextColor: Theme.onPrimary
                                 id: searchInput
+                                clip: true
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 verticalAlignment: TextInput.AlignVCenter
@@ -686,16 +726,39 @@ Scope {
                                     anchors.fill: parent
                                     verticalAlignment: TextInput.AlignVCenter
                                     visible: !searchInput.text
-                                    text: "Search apps, files, and the web"
+                                    text: "Search apps, files, windows and actions  ·  Type help"
                                     color: Theme.onSurfaceVariant
                                     font: searchInput.font
                                     elide: Text.ElideRight
                                 }
 
-                                Keys.onEscapePressed: event => {
+                                Keys.onPressed: event => {
+                                    const ctrl = event.modifiers & Qt.ControlModifier;
+                                    const row = root.selected;
+                                    if (ctrl && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && root.term && !root.scopeName && !root.isShellMode && !root.isAssistantMode && !root.isWebMode) {
+                                        root.activateRow(root.web(root.term));
+                                    } else if (ctrl && event.key === Qt.Key_K) {
+                                        if (root.contextRow) root.back(); else root.more(row);
+                                    } else if (ctrl && event.key === Qt.Key_C && !selectedText && row) {
+                                        LauncherService.copyText(row.path || row.title);
+                                    } else if (ctrl && event.key >= Qt.Key_1 && event.key <= Qt.Key_8) {
+                                        root.activateRow(root.resultRows[event.key - Qt.Key_1]);
+                                    } else if (ctrl && event.key === Qt.Key_L) {
+                                        selectAll();
+                                    } else if (event.key === Qt.Key_PageDown || event.key === Qt.Key_PageUp) {
+                                        const step = event.key === Qt.Key_PageDown ? Theme.launcherMaxRows : -Theme.launcherMaxRows;
+                                        root.selectedIndex = Math.max(0, Math.min(root.resultRows.length - 1, root.selectedIndex + step));
+                                        resultList.positionViewAtIndex(root.selectedIndex, ListView.Contain);
+                                    } else if (event.key === Qt.Key_Tab && row) {
+                                        if (row.kind === "fill") root.fill(row.value);
+                                        else if (row.isDir) root.fill(row.path + "/");
+                                        else root.more(row);
+                                    } else if (event.key === Qt.Key_Enter || event.key === Qt.Key_Return) {
+                                        root.activateRow(row);
+                                    } else return;
                                     event.accepted = true;
-                                    ShellState.closePanel();
                                 }
+                                Keys.onEscapePressed: event => { event.accepted = true; root.back(); }
                                 Keys.onDownPressed: event => {
                                     event.accepted = true;
                                     if (root.resultRows.length > 0) {
@@ -710,19 +773,13 @@ Scope {
                                         resultList.positionViewAtIndex(root.selectedIndex, ListView.Contain);
                                     }
                                 }
-                                Keys.onReturnPressed: event => {
-                                    event.accepted = true;
-                                    if (root.resultRows.length > 0) {
-                                        root.activateRow(root.resultRows[root.selectedIndex]);
-                                    }
-                                }
                             }
 
                             Rectangle {
                                 id: clrBtn
                                 visible: root.query !== ""
-                                width: Theme.smallBtnSize
-                                height: Theme.smallBtnSize
+                                implicitWidth: Theme.smallBtnSize
+                                implicitHeight: Theme.smallBtnSize
                                 radius: height / 2
                                 color: Theme.colorTransparent
                                 activeFocusOnTab: visible || activeFocus
@@ -775,7 +832,10 @@ Scope {
                         anchors.leftMargin: Theme.spaceSm
                         anchors.rightMargin: Theme.spaceSm
                         y: root.inlineModeActive ? Theme.spaceSm : (searchHeader.height + Theme.spaceSm)
-                        height: Math.min(Theme.launcherMaxRows, root.resultRows.length) * Theme.launcherRowHeight
+                        readonly property int availableRows: Math.max(1, Math.floor(
+                            (overlayWin.height * (root.inlineModeActive ? 1 : 1 - Theme.launcherTopRatio)
+                             - scaleBox.baseBarHeight - Theme.spaceXl * 2 - (root.inlineModeActive ? scaleBox.inlineBottomGap : 0)) / Theme.launcherRowHeight))
+                        height: Math.min(availableRows, Theme.launcherMaxRows, root.resultRows.length) * Theme.launcherRowHeight
                         clip: true
                         opacity: scaleBox.hasResults ? 1.0 : 0.0
                         model: root.resultRows
@@ -851,6 +911,7 @@ Scope {
 
                                     Text {
                                         Layout.fillWidth: true
+                                        textFormat: Text.PlainText
                                         text: resRow.modelData.title
                                         color: Theme.onSurface
                                         font.family: Theme.fontUi
@@ -862,6 +923,7 @@ Scope {
                                     Text {
                                         visible: resRow.modelData.subtitle !== ""
                                         Layout.fillWidth: true
+                                        textFormat: Text.PlainText
                                         text: resRow.modelData.subtitle
                                         color: Theme.onSurfaceVariant
                                         font.family: Theme.fontUi
@@ -871,12 +933,28 @@ Scope {
                                     }
                                 }
 
+                                Text {
+                                    visible: resRow.isSelected && !root.contextRow && ["app","file","window"].includes(resRow.modelData.kind)
+                                    text: resRow.modelData.isDir ? "Tab  ·  Ctrl K" : "Ctrl K"
+                                    color: Theme.onSurfaceVariant
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontCaption
+                                }
+
+                                Text {
+                                    visible: resRow.index < 8 && !root.inlineModeActive && !resRow.isSelected
+                                    text: "Ctrl " + (resRow.index + 1)
+                                    color: Theme.onSurfaceVariant
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontCaption
+                                }
+
                                 // Trailing Pin / Unpin button for app rows
                                 Rectangle {
                                     id: pinBtn
                                     visible: resRow.isAppRow && (rowMouse.containsMouse || pinMouse.containsMouse || resRow.isPinnedApp)
-                                    width: Theme.smallBtnSize
-                                    height: Theme.smallBtnSize
+                                    implicitWidth: Theme.smallBtnSize
+                                    implicitHeight: Theme.smallBtnSize
                                     radius: height / 2
                                     color: resRow.isPinnedApp ? Theme.secondaryContainer : Theme.colorTransparent
                                     z: 2
@@ -920,7 +998,6 @@ Scope {
                                 onEntered: {
                                     lastMouseX = mouseX;
                                     lastMouseY = mouseY;
-                                    if (root.hoverSelectArmed) root.selectedIndex = resRow.index;
                                 }
                                 onPositionChanged: mouse => {
                                     if (lastMouseX < 0 || lastMouseY < 0) {
@@ -929,13 +1006,16 @@ Scope {
                                         return;
                                     }
                                     if (Math.abs(mouse.x - lastMouseX) + Math.abs(mouse.y - lastMouseY) >= 2) {
-                                        root.hoverSelectArmed = true;
                                         lastMouseX = mouse.x;
                                         lastMouseY = mouse.y;
                                         root.selectedIndex = resRow.index;
                                     }
                                 }
-                                onClicked: root.activateRow(resRow.modelData)
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                onClicked: event => {
+                                    if (event.button === Qt.RightButton) root.more(resRow.modelData);
+                                    else root.activateRow(resRow.modelData);
+                                }
                             }
                         }
                     }
@@ -947,7 +1027,7 @@ Scope {
                         anchors.right: parent.right
                         y: searchHeader.height + Theme.spaceMd
                         horizontalAlignment: Text.AlignHCenter
-                        text: "No matching applications"
+                        text: "No matches"
                         color: Theme.onSurfaceVariant
                         font.family: Theme.fontUi
                         font.pixelSize: Theme.fontLabel

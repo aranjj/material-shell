@@ -12,7 +12,7 @@ ColumnLayout {
     property string otherSsid: ""
     property string passwordText: ""
     property bool showPassword: false
-    property int selectedIndex: 0
+
 
     readonly property bool inForm: joinOtherMode || promptSsid !== ""
 
@@ -26,7 +26,7 @@ ColumnLayout {
 
     function submitForm() {
         const targetSsid = joinOtherMode ? otherSsid.trim() : promptSsid;
-        if (!targetSsid) return;
+        if (!targetSsid || NetworkService.busy || (!joinOtherMode && !passwordText)) return;
         const pw = passwordText;
         const isHidden = joinOtherMode;
         resetForm();
@@ -35,10 +35,10 @@ ColumnLayout {
 
     function activateNetwork(net) {
         if (!net) return;
-        if (net.active) {
-            NetworkService.disconnect();
-        } else if (net.saved || !net.security) {
-            NetworkService.connect(net.ssid, "", false);
+        if (net.saved || ["Open", "Enhanced open"].includes(net.security)) {
+            NetworkService.connect(net.ssid, "", false, net.uuid);
+        } else if (net.security === "Enterprise") {
+            NetworkService.connectError = "Set up this enterprise network in NetworkManager first.";
         } else {
             joinOtherMode = false;
             promptSsid = net.ssid;
@@ -50,8 +50,8 @@ ColumnLayout {
 
     onVisibleChanged: {
         if (visible) {
-            selectedIndex = 0;
             NetworkService.refresh();
+            if (NetworkService.wifiEnabled) NetworkService.scan();
         } else {
             resetForm();
         }
@@ -69,7 +69,7 @@ ColumnLayout {
         // Scan button
         Rectangle {
             id: scanBtn
-            visible: NetworkService.wifiEnabled
+            visible: NetworkService.wifiEnabled && !root.inForm
             width: Theme.smallBtnSize
             height: Theme.smallBtnSize
             radius: height / 2
@@ -90,6 +90,13 @@ ColumnLayout {
             Icon {
                 anchors.centerIn: parent
                 name: NetworkService.scanning ? "sync" : "refresh"
+                RotationAnimator on rotation {
+                    running: NetworkService.scanning
+                    from: 0
+                    to: 360
+                    duration: 950
+                    loops: Animation.Infinite
+                }
                 size: Theme.iconSm
                 iconColor: Theme.onSurface
             }
@@ -106,11 +113,12 @@ ColumnLayout {
 
         // Wi-Fi toggle pill
         Pill {
+            enabled: NetworkService.available && !NetworkService.busy
             label: NetworkService.wifiEnabled ? "On" : "Off"
             fillColor: NetworkService.wifiEnabled ? Theme.primary : Theme.surfaceContainerHighest
             contentColor: NetworkService.wifiEnabled ? Theme.onPrimary : Theme.onSurface
             stateLayerColor: NetworkService.wifiEnabled ? Theme.onPrimary : Theme.onSurface
-            onClicked: NetworkService.toggleWifi()
+            onClicked: { root.resetForm(); NetworkService.toggleWifi(); }
         }
     }
 
@@ -144,8 +152,8 @@ ColumnLayout {
 
             Rectangle {
                 id: errDismissBtn
-                width: Theme.smallBtnSize
-                height: Theme.smallBtnSize
+                implicitWidth: Theme.smallBtnSize
+                implicitHeight: Theme.smallBtnSize
                 radius: height / 2
                 color: Theme.colorTransparent
                 activeFocusOnTab: true
@@ -192,6 +200,7 @@ ColumnLayout {
 
             Text {
                 Layout.fillWidth: true
+                textFormat: Text.PlainText
                 text: root.joinOtherMode ? "Join other network" : ("Connect to " + root.promptSsid)
                 color: Theme.onSurface
                 font.family: Theme.fontUi
@@ -204,14 +213,18 @@ ColumnLayout {
             Rectangle {
                 visible: root.joinOtherMode
                 Layout.fillWidth: true
-                height: Theme.inputHeight
+                Layout.preferredHeight: Theme.inputHeight
                 radius: height / 2
                 color: Theme.surfaceContainerHighest
                 border.width: ssidInput.activeFocus ? Theme.focusRingWidth : Theme.borderOutline
                 border.color: ssidInput.activeFocus ? Theme.primary : Theme.outlineVariant
 
                 TextInput {
+                    cursorDelegate: AccentCaret {}
+                    selectionColor: Theme.primary
+                    selectedTextColor: Theme.onPrimary
                     id: ssidInput
+                    clip: true
                     anchors.fill: parent
                     anchors.leftMargin: Theme.spaceLg
                     anchors.rightMargin: Theme.spaceLg
@@ -239,7 +252,7 @@ ColumnLayout {
             // Password Field
             Rectangle {
                 Layout.fillWidth: true
-                height: Theme.inputHeight
+                Layout.preferredHeight: Theme.inputHeight
                 radius: height / 2
                 color: Theme.surfaceContainerHighest
                 border.width: pwInput.activeFocus ? Theme.focusRingWidth : Theme.borderOutline
@@ -252,7 +265,12 @@ ColumnLayout {
                     spacing: Theme.spaceXs
 
                     TextInput {
+                        cursorDelegate: AccentCaret {}
+                        selectionColor: Theme.primary
+                        selectedTextColor: Theme.onPrimary
                         id: pwInput
+                        clip: true
+                        inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         verticalAlignment: TextInput.AlignVCenter
@@ -278,8 +296,8 @@ ColumnLayout {
 
                     Rectangle {
                         id: eyeBtn
-                        width: Theme.smallBtnSize
-                        height: Theme.smallBtnSize
+                        implicitWidth: Theme.smallBtnSize
+                        implicitHeight: Theme.smallBtnSize
                         radius: height / 2
                         color: Theme.colorTransparent
                         activeFocusOnTab: true
@@ -338,141 +356,46 @@ ColumnLayout {
         }
     }
 
-    // Network List
-    ListView {
-        id: wifiList
-        visible: !root.inForm && NetworkService.wifiEnabled
+    Text {
+        visible: !root.inForm && text !== ""
         Layout.fillWidth: true
-        Layout.preferredHeight: Math.min(Theme.qsDetailMaxHeight, Math.max(Theme.listRowHeight, contentHeight))
-        clip: true
-        spacing: Theme.spaceXs
-        model: NetworkService.networks
-        currentIndex: root.selectedIndex
-        activeFocusOnTab: (visible && NetworkService.networks.length > 0) || activeFocus
-
-        Keys.onUpPressed: event => {
-            event.accepted = true;
-            root.selectedIndex = Math.max(0, root.selectedIndex - 1);
-            positionViewAtIndex(root.selectedIndex, ListView.Contain);
-        }
-        Keys.onDownPressed: event => {
-            event.accepted = true;
-            root.selectedIndex = Math.min(count - 1, root.selectedIndex + 1);
-            positionViewAtIndex(root.selectedIndex, ListView.Contain);
-        }
-        Keys.onReturnPressed: event => {
-            event.accepted = true;
-            if (NetworkService.networks.length > 0) root.activateNetwork(NetworkService.networks[root.selectedIndex]);
-        }
-        Keys.onSpacePressed: event => {
-            event.accepted = true;
-            if (NetworkService.networks.length > 0) root.activateNetwork(NetworkService.networks[root.selectedIndex]);
-        }
-
-        delegate: Rectangle {
-            id: netRow
-            required property var modelData
-            required property int index
-
-            readonly property bool isConnecting: NetworkService.connecting && NetworkService.connectingSsid === modelData.ssid
-
-            width: wifiList.width
-            height: Theme.listRowHeight
-            radius: height / 2
-            color: modelData.active ? Theme.primaryContainer : Theme.surfaceContainerHigh
-
-            StateLayer {
-                radius: netRow.radius
-                hovered: netMouse.containsMouse
-                pressed: netMouse.pressed
-                focused: wifiList.activeFocus && root.selectedIndex === netRow.index
-                layerColor: modelData.active ? Theme.onPrimaryContainer : Theme.onSurface
-            }
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: Theme.spaceMd
-                anchors.rightMargin: Theme.spaceMd
-                spacing: Theme.spaceMd
-
-                Icon {
-                    name: {
-                        if (modelData.signal >= 75) return "network_wifi";
-                        if (modelData.signal >= 40) return "network_wifi_3_bar";
-                        if (modelData.signal > 0) return "network_wifi_1_bar";
-                        return "signal_wifi_0_bar";
-                    }
-                    filled: modelData.active
-                    size: Theme.iconMd
-                    iconColor: modelData.active ? Theme.onPrimaryContainer : Theme.onSurface
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 0
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: modelData.ssid
-                        color: modelData.active ? Theme.onPrimaryContainer : Theme.onSurface
-                        font.family: Theme.fontUi
-                        font.pixelSize: Theme.fontBody
-                        font.weight: Theme.weightMedium
-                        elide: Text.ElideRight
-                    }
-
-                    Text {
-                        visible: modelData.active || netRow.isConnecting || modelData.saved
-                        Layout.fillWidth: true
-                        text: netRow.isConnecting ? "Connecting..." : (modelData.active ? "Connected" : "Saved")
-                        color: modelData.active ? Theme.onPrimaryContainer : Theme.onSurfaceVariant
-                        opacity: Theme.alphaMuted
-                        font.family: Theme.fontUi
-                        font.pixelSize: Theme.fontCaption
-                        elide: Text.ElideRight
-                    }
-                }
-
-                Icon {
-                    visible: !modelData.active && modelData.security !== ""
-                    name: "lock"
-                    size: Theme.iconSm
-                    iconColor: Theme.onSurfaceVariant
-                }
-
-                Icon {
-                    visible: modelData.active
-                    name: "check"
-                    filled: true
-                    size: Theme.iconMd
-                    iconColor: Theme.primary
-                }
-            }
-
-            MouseArea {
-                id: netMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onEntered: root.selectedIndex = netRow.index
-                onClicked: root.activateNetwork(netRow.modelData)
-            }
-        }
+        textFormat: Text.PlainText
+        color: Theme.onSurfaceVariant
+        font.family: Theme.fontUi
+        font.pixelSize: Theme.fontLabel
+        elide: Text.ElideRight
+        text: !NetworkService.available ? "No Wi-Fi adapter found"
+            : !NetworkService.wifiEnabled ? "Wi-Fi is off"
+            : NetworkService.connecting ? "Connecting to " + NetworkService.connectingSsid + "…"
+            : NetworkService.scanning ? "Looking for networks…"
+            : !NetworkService.networks.length ? "No networks nearby. Refresh to scan again." : ""
     }
 
-    // Wi-Fi Off Empty State
-    Card {
-        visible: !root.inForm && !NetworkService.wifiEnabled
-        Layout.fillWidth: true
-        surfaceColor: Theme.surfaceContainerHigh
-        padding: Theme.spaceLg
-
-        Text {
-            anchors.centerIn: parent
-            text: "Wi-Fi is turned off"
-            color: Theme.onSurfaceVariant
-            font.family: Theme.fontUi
-            font.pixelSize: Theme.fontLabel
+    ConnectionList {
+        visible: !root.inForm && NetworkService.wifiEnabled && rows.length > 0
+        rows: NetworkService.networks.map(n => {
+            const actions = n.active ? ["Disconnect"] : n.nearby ? ["Connect"] : [];
+            if (n.saved) actions.push("Auto-join", "Forget");
+            const details = [];
+            if (n.profile && n.profile !== n.ssid) details.push("Profile  " + n.profile);
+            if (n.frequency) details.push((n.frequency / 1000).toFixed(2) + " GHz");
+            if (n.ip) details.push("IP  " + n.ip);
+            return {
+                key: n.uuid || n.security + ":" + n.ssid, net: n, title: n.ssid,
+                active: n.active, busy: NetworkService.busy,
+                group: n.active ? "Connected" : !n.nearby ? "Saved · Out of range" : n.saved ? "Known networks" : "Other networks",
+                subtitle: n.nearby ? n.security + "  ·  " + n.signal + "% signal" : "Saved  ·  Out of range",
+                icon: n.active ? "wifi" : n.security === "Open" ? "wifi" : "wifi_lock",
+                details: details.join("   ·   "), actions: actions, remove: "Forget",
+                warning: "Forget " + (n.profile || n.ssid) + "? This removes its saved settings" + (n.active ? " and disconnects you." : ".")
+            };
+        })
+        onChosen: (entry, action) => {
+            const n = entry.net;
+            if (action === "Forget") NetworkService.forget(n.uuid);
+            else if (action === "Disconnect") NetworkService.disconnect(n.interface);
+            else if (action === "Connect") root.activateNetwork(n);
+            else if (action === "Auto-join") NetworkService.setAutoJoin(n.uuid, !n.autoJoin);
         }
     }
 
@@ -480,6 +403,7 @@ ColumnLayout {
     Pill {
         visible: !root.inForm && NetworkService.wifiEnabled
         Layout.fillWidth: true
+        enabled: !NetworkService.busy
         icon: "add"
         label: "Join other network"
         fillColor: Theme.secondaryContainer
