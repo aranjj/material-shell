@@ -10,13 +10,28 @@ if not (hl.plugin.hyprbars and hl.plugin.hyprbars.add_button) then return end
 package.loaded["titlebar-colors"] = nil
 local ok, colors = pcall(require, "titlebar-colors")
 if not ok then colors = {surface="#202126", inactive="#18191d", text="#e4e2e6", muted="#8e9099"} end
+local function read_glass()
+    local cfg = (os.getenv("XDG_CONFIG_HOME") or (home .. "/.config")) .. "/hyprquickshell/config.json"
+    local f = io.open(cfg, "r")
+    if not f then return 0 end
+    local raw = f:read("*a") or ""
+    f:close()
+    local val = tonumber(raw:match('"glass"%s*:%s*([0-9%.]+)'))
+    if not val then return 0 end
+    return math.max(0, math.min(1, val))
+end
+
+local glass = read_glass()
+local alpha_hex = string.format("%02x", math.floor((1.0 - glass * 0.34) * 255 + 0.5))
 local function rgb(value) return "rgb(" .. value:gsub("#", "") .. ")" end
+local function rgba(value, aa) return "rgba(" .. value:gsub("#", "") .. aa .. ")" end
 local script = "python3 " .. home .. "/.config/quickshell/pixel/scripts/window-action.py "
 hl.config({ plugin = { hyprbars = {
     enabled = true,
+    bar_blur = glass > 0,
     bar_height = 36,
-    bar_color = rgb(colors.surface),
-    bar_color_inactive = rgb(colors.inactive),
+    bar_color = rgba(colors.surface, alpha_hex),
+    bar_color_inactive = rgba(colors.inactive, alpha_hex),
     col = { text = rgb(colors.text) },
     bar_text_font = "Inter",
     bar_text_size = 12,

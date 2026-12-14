@@ -221,6 +221,7 @@ Singleton {
         if (!Number.isFinite(value)) return;
         shellGlass = Math.max(0, Math.min(1, Math.round(value * 100) / 100));
         _saveConfig();
+        if (floatingWindowsEnabled) titlebarGlassTimer.restart();
     }
 
     function setDockThemedIcons(enabled) {
@@ -397,6 +398,28 @@ Singleton {
     }
 
     property string _pendingWrite: ""
+
+    function _rgbaHex(c, alpha) {
+        const comp = v => Math.max(0, Math.min(255, Math.round(v * 255))).toString(16).padStart(2, "0");
+        return "rgba(" + comp(c.r) + comp(c.g) + comp(c.b) + comp(alpha) + ")";
+    }
+
+    Timer {
+        id: titlebarGlassTimer
+        interval: 180
+        repeat: false
+        onTriggered: {
+            if (!root.floatingWindowsEnabled) return;
+            const alpha = 1.0 - root.shellGlass * 0.34;
+            Quickshell.execDetached([
+                "hyprctl", "eval",
+                "hl.config({ plugin = { hyprbars = { bar_blur = " + (root.shellGlass > 0 ? "true" : "false")
+                + ", bar_color = '" + root._rgbaHex(Theme.surfaceContainer, alpha)
+                + "', bar_color_inactive = '" + root._rgbaHex(Theme.surface, alpha)
+                + "' } } })"
+            ]);
+        }
+    }
 
     Process {
         id: mkdirProc
