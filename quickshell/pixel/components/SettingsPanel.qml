@@ -657,6 +657,14 @@ PanelWindow {
                                     }
 
                                     SettingSwitchRow {
+                                        title: "Float New Windows by Default"
+                                        subtitle: "Open newly launched apps as floating windows (off = tiled default)"
+                                        icon: "pip"
+                                        checked: ConfigService.defaultFloating
+                                        onToggled: ConfigService.setModuleFlag("defaultFloating", !ConfigService.defaultFloating)
+                                    }
+
+                                    SettingSwitchRow {
                                         title: "Bottom Live Widgets"
                                         subtitle: "Android 17 style live pill (Media, Weather, System, Battery)"
                                         icon: "widgets"

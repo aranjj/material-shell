@@ -50,6 +50,7 @@ Singleton {
     property bool widgetsWrap: false
     property bool screenCornersEnabled: true
     property bool floatingWindowsEnabled: true
+    property bool defaultFloating: false
 
     onUiScaleChanged: {
         Theme.uiScale = uiScale;
@@ -99,6 +100,7 @@ Singleton {
                 if (c.modules.mediaPill !== undefined) showMediaPill = !!c.modules.mediaPill;
                 if (c.modules.systemTray !== undefined) showSystemTray = !!c.modules.systemTray;
                 if (c.modules.floatingWindows !== undefined) floatingWindowsEnabled = !!c.modules.floatingWindows;
+                if (c.modules.defaultFloating !== undefined) defaultFloating = !!c.modules.defaultFloating;
                 if (c.modules.today !== undefined) {
                     if (typeof c.modules.today === "object" && c.modules.today !== null && c.modules.today.enabled !== undefined) {
                         todayEnabled = !!c.modules.today.enabled;
@@ -177,6 +179,7 @@ Singleton {
                 notifications: { enabled: root.notificationsEnabled },
                 screenCorners: { enabled: root.screenCornersEnabled },
                 floatingWindows: root.floatingWindowsEnabled,
+                defaultFloating: root.defaultFloating,
                 widgets: {
                     enabled: root.widgetsEnabled,
                     pages: root.widgetPages,
@@ -283,6 +286,9 @@ Singleton {
         else if (key === "floatingWindows") {
             floatingWindowsEnabled = v;
             Quickshell.execDetached(["python3", root.homeDir + "/.config/quickshell/pixel/scripts/set-floating-windows.py", v ? "on" : "off"]);
+        } else if (key === "defaultFloating") {
+            defaultFloating = v;
+            Quickshell.execDetached(["python3", root.homeDir + "/.config/quickshell/pixel/scripts/set-default-floating.py", v ? "on" : "off"]);
         }
         _saveConfig();
         console.log("QS_DEBUG [Config]", "module=" + key, "enabled=" + v);

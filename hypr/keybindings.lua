@@ -37,6 +37,7 @@ hl.bind(mainMod .. " + P",       hl.dsp.exec_cmd("qs ipc -p /home/aran/.config/q
 -- ── Window Management ────────────────────────────────────────────────────────
 hl.bind(mainMod .. " + C", hl.dsp.window.close())
 hl.bind(mainMod .. " + T", hl.dsp.window.float({ action = "toggle" }))
+hl.bind(mainMod .. " + ALT + F", hl.dsp.exec_cmd("qs ipc -p /home/aran/.config/quickshell/shell.qml call quicksettings toggleDefaultFloating"))
 hl.bind(mainMod .. " + SHIFT + T", require("workspace-window-mode"))
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"))
 hl.bind(mainMod .. " + F", hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }))

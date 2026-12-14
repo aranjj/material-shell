@@ -24,6 +24,9 @@ PanelWindow {
         function close(): void { ShellState.closePanel(); }
         function notifications(): void { ShellState.openNotifications(); }
         function openPage(p: string): void { ShellState.openQuickSettingsPage(p); }
+        function toggleDefaultFloating(): void {
+            ConfigService.setModuleFlag("defaultFloating", !ConfigService.defaultFloating);
+        }
     }
 
     onIsOpenChanged: {
@@ -370,6 +373,13 @@ PanelWindow {
                                     NetworkService.setWifiEnabled(!nextOff);
                                     BluetoothService.setEnabled(!nextOff);
                                 }
+                            }
+
+                            QsCompactTile {
+                                icon: "pip"
+                                label: "Float"
+                                active: ConfigService.defaultFloating
+                                onClicked: ConfigService.setModuleFlag("defaultFloating", !ConfigService.defaultFloating)
                             }
                         }
 
