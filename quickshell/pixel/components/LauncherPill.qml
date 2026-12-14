@@ -20,6 +20,7 @@ Scope {
     property bool inlineModeActive: false
     property string query: ""
     property int selectedIndex: 0
+    property bool hoverSelectArmed: false
 
     readonly property bool isCalcMode: query.trim().startsWith("=") || LauncherService.looksLikeMath(query)
     readonly property bool isShellMode: query.trim().startsWith(">")
@@ -43,6 +44,7 @@ Scope {
             inlineModeActive = isInlineOpen;
             query = "";
             selectedIndex = 0;
+            hoverSelectArmed = false;
             LauncherService.evaluateCalc("");
             panelShown = true;
             animOpen = true;
@@ -55,6 +57,7 @@ Scope {
 
     onQueryChanged: {
         selectedIndex = 0;
+        hoverSelectArmed = false;
         const trimmed = query.trim();
         if (trimmed.startsWith("=")) {
             LauncherService.evaluateCalc(trimmed.substring(1));
@@ -912,7 +915,26 @@ Scope {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onEntered: root.selectedIndex = resRow.index
+                                property real lastMouseX: -1
+                                property real lastMouseY: -1
+                                onEntered: {
+                                    lastMouseX = mouseX;
+                                    lastMouseY = mouseY;
+                                    if (root.hoverSelectArmed) root.selectedIndex = resRow.index;
+                                }
+                                onPositionChanged: mouse => {
+                                    if (lastMouseX < 0 || lastMouseY < 0) {
+                                        lastMouseX = mouse.x;
+                                        lastMouseY = mouse.y;
+                                        return;
+                                    }
+                                    if (Math.abs(mouse.x - lastMouseX) + Math.abs(mouse.y - lastMouseY) >= 2) {
+                                        root.hoverSelectArmed = true;
+                                        lastMouseX = mouse.x;
+                                        lastMouseY = mouse.y;
+                                        root.selectedIndex = resRow.index;
+                                    }
+                                }
                                 onClicked: root.activateRow(resRow.modelData)
                             }
                         }
