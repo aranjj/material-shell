@@ -43,3 +43,5 @@ for _, button in ipairs({
     hl.plugin.hyprbars.add_button({bg_color="rgb("..button[1]..")", fg_color="rgb("..button[2]..")",size=14,icon=button[4],shape=button[3],action=script..button[3].." %WINDOW%"})
 end
 hl.bind("SUPER + ALT + M", hl.dsp.exec_cmd(script .. "minimize"))
+hl.bind("SUPER + H", hl.dsp.exec_cmd(script .. "minimize"))
+hl.bind("SUPER + SHIFT + H", hl.dsp.exec_cmd(script .. "restore-latest"))

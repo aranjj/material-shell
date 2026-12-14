@@ -26,6 +26,8 @@ require("monitors")
 require("autostart")
 require("inputs")
 require("visuals")
+require("windows")
 require("keybindings")
+require("workspace-window-mode")
 
 require("material-titlebars")
