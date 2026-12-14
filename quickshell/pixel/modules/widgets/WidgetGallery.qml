@@ -138,7 +138,7 @@ PanelWindow {
 
     Timer {
         id: exitTimer
-        interval: Theme.durationPanel
+        interval: Theme.durationPanelExit
         repeat: false
         onTriggered: {
             if (!root.isOpen) root.panelShown = false;
@@ -183,10 +183,7 @@ PanelWindow {
         scale: root.animOpen ? 1.0 : Theme.panelEnterScale
 
         Behavior on scale {
-            NumberAnimation {
-                duration: Theme.durationPanel
-                easing.type: root.animOpen ? Theme.easingEnter : Theme.easingExit
-            }
+            PanelMotion { opening: root.animOpen }
         }
 
         Rectangle {
@@ -200,10 +197,7 @@ PanelWindow {
             opacity: root.animOpen ? 1.0 : 0.0
 
             Behavior on opacity {
-                NumberAnimation {
-                    duration: Theme.durationPanel
-                    easing.type: root.animOpen ? Theme.easingEnter : Theme.easingExit
-                }
+                PanelMotion { opening: root.animOpen }
             }
 
             MouseArea {
@@ -250,12 +244,13 @@ PanelWindow {
                                 }
 
                                 TextInput {
+                                    cursorDelegate: AccentCaret {}
                                     id: searchInput
                                     Layout.fillWidth: true
                                     Layout.alignment: Qt.AlignVCenter
                                     color: Theme.onSurface
-                                    selectionColor: Theme.primaryContainer
-                                    selectedTextColor: Theme.onPrimaryContainer
+                                    selectionColor: Theme.primary
+                                    selectedTextColor: Theme.onPrimary
                                     font.family: Theme.fontUi
                                     font.pixelSize: Theme.fontBody
                                     clip: true
@@ -413,6 +408,7 @@ PanelWindow {
                                 id: catalogGrid
                                 visible: root.filteredSpecs.length > 0
                                 anchors.fill: parent
+                                anchors.rightMargin: catalogScrollBar.visible ? Theme.dp(18) : 0
                                 clip: true
                                 boundsBehavior: Flickable.StopAtBounds
                                 cellWidth: Math.floor(width / 2)
@@ -518,6 +514,14 @@ PanelWindow {
                                     }
                                 }
                             }
+
+                            TouchScrollBar {
+                                id: catalogScrollBar
+                                anchors.top: parent.top
+                                anchors.bottom: parent.bottom
+                                anchors.right: parent.right
+                                target: catalogGrid
+                            }
                         }
 
                         // Right detail pane
@@ -535,16 +539,20 @@ PanelWindow {
                                 anchors.margins: Theme.spaceLg
                                 spacing: Theme.spaceSm
 
-                                Flickable {
-                                    id: detailScroll
+                                Item {
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
                                     Layout.minimumHeight: 0
-                                    clip: true
-                                    contentWidth: width
-                                    contentHeight: detailOptions.implicitHeight
-                                    boundsBehavior: Flickable.StopAtBounds
-                                    flickableDirection: Flickable.VerticalFlick
+
+                                    Flickable {
+                                        id: detailScroll
+                                        anchors.fill: parent
+                                        anchors.rightMargin: detailScrollBar.visible ? Theme.dp(18) : 0
+                                        clip: true
+                                        contentWidth: width
+                                        contentHeight: detailOptions.implicitHeight
+                                        boundsBehavior: Flickable.StopAtBounds
+                                        flickableDirection: Flickable.VerticalFlick
 
                                     ColumnLayout {
                                         id: detailOptions
@@ -740,6 +748,15 @@ PanelWindow {
 
                                         }
 
+                                    }
+                                    }
+
+                                    TouchScrollBar {
+                                        id: detailScrollBar
+                                        anchors.top: parent.top
+                                        anchors.bottom: parent.bottom
+                                        anchors.right: parent.right
+                                        target: detailScroll
                                     }
                                 }
 

@@ -58,7 +58,7 @@ PanelWindow {
 
     Timer {
         id: exitTimer
-        interval: Theme.durationPanel
+        interval: Theme.durationPanelExit
         repeat: false
         onTriggered: {
             if (!root.isOpen) root.panelShown = false;
@@ -131,7 +131,7 @@ PanelWindow {
         width: root.panelW
         height: root.desiredPanelH
         transformOrigin: Item.BottomLeft
-        scale: root.animOpen ? 1.0 : 0.96
+        scale: root.animOpen ? 1.0 : Theme.panelEnterScale
         transform: Translate {
             y: root.animOpen ? 0 : Theme.spaceLg
             Behavior on y { NumberAnimation { duration: Theme.durationPanel; easing.type: Theme.easingEnter } }
@@ -145,10 +145,7 @@ PanelWindow {
         }
 
         Behavior on scale {
-            NumberAnimation {
-                duration: Theme.durationPanel
-                easing.type: root.animOpen ? Theme.easingEnter : Theme.easingExit
-            }
+            PanelMotion { opening: root.animOpen }
         }
 
         Rectangle {
@@ -162,10 +159,7 @@ PanelWindow {
             opacity: root.animOpen ? 1.0 : 0.0
 
             Behavior on opacity {
-                NumberAnimation {
-                    duration: Theme.durationPanel
-                    easing.type: root.animOpen ? Theme.easingEnter : Theme.easingExit
-                }
+                PanelMotion { opening: root.animOpen }
             }
 
             MouseArea {
@@ -275,7 +269,7 @@ PanelWindow {
                     Flickable {
                         id: gridFlick
                         anchors.fill: parent
-                        anchors.rightMargin: Theme.spaceMd
+                        anchors.rightMargin: gridScrollBar.visible ? Theme.dp(20) : Theme.spaceMd
                         clip: true
                         contentWidth: width
                         contentHeight: gridCanvas.height
@@ -484,24 +478,12 @@ PanelWindow {
                     }
                     }
 
-                    Rectangle {
-                        anchors.right: parent.right
+                    TouchScrollBar {
+                        id: gridScrollBar
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
-                        width: Theme.dp(3)
-                        radius: width / 2
-                        color: Theme.colorTransparent
-                        visible: gridFlick.contentHeight > gridFlick.height + Theme.dp(2)
-                        opacity: gridFlick.moving ? 0.68 : 0.34
-                        Behavior on opacity { NumberAnimation { duration: Theme.durationState } }
-
-                        Rectangle {
-                            width: parent.width
-                            height: Math.max(Theme.dp(28), parent.height * gridFlick.height / gridFlick.contentHeight)
-                            y: (parent.height - height) * gridFlick.contentY / Math.max(1, gridFlick.contentHeight - gridFlick.height)
-                            radius: width / 2
-                            color: Theme.onSurfaceVariant
-                        }
+                        anchors.right: parent.right
+                        target: gridFlick
                     }
 
                     // 24px top fade mask when scrolled down

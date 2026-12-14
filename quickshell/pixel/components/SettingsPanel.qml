@@ -36,7 +36,7 @@ PanelWindow {
 
     Timer {
         id: hideTimer
-        interval: Theme.durationPanel
+        interval: Theme.durationPanelExit
         repeat: false
         onTriggered: {
             if (!root.isOpen) {
@@ -103,10 +103,7 @@ PanelWindow {
         scale: root.animOpen ? 1.0 : Theme.panelEnterScale
 
         Behavior on scale {
-            NumberAnimation {
-                duration: Theme.durationPanel
-                easing.type: root.animOpen ? Theme.easingEnter : Theme.easingExit
-            }
+            PanelMotion { opening: root.animOpen }
         }
 
         // Inner card (1 NumberAnimation: opacity)
@@ -120,10 +117,7 @@ PanelWindow {
             opacity: root.animOpen ? 1.0 : 0.0
 
             Behavior on opacity {
-                NumberAnimation {
-                    duration: Theme.durationPanel
-                    easing.type: root.animOpen ? Theme.easingEnter : Theme.easingExit
-                }
+                PanelMotion { opening: root.animOpen }
             }
 
             // Absorb clicks inside panel
@@ -347,14 +341,18 @@ PanelWindow {
                         }
 
                         // Scrollable Tab Body
-                        Flickable {
-                            id: bodyFlick
+                        Item {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            clip: true
-                            contentWidth: width
-                            contentHeight: tabStack.implicitHeight
-                            boundsBehavior: Flickable.StopAtBounds
+
+                            Flickable {
+                                id: bodyFlick
+                                anchors.fill: parent
+                                anchors.rightMargin: bodyScrollBar.visible ? Theme.dp(18) : 0
+                                clip: true
+                                contentWidth: width
+                                contentHeight: tabStack.implicitHeight
+                                boundsBehavior: Flickable.StopAtBounds
 
                             ColumnLayout {
                                 id: tabStack
@@ -438,6 +436,14 @@ PanelWindow {
                                     }
 
                                     SettingSwitchRow {
+                                        title: "Accent pointer"
+                                        subtitle: "Match the Hyprland pointer to the wallpaper accent"
+                                        icon: "arrow_selector_tool"
+                                        checked: ConfigService.accentPointer
+                                        onToggled: ConfigService.setAccentPointer(!ConfigService.accentPointer)
+                                    }
+
+                                    SettingSwitchRow {
                                         title: "Wallpaper parallax"
                                         subtitle: "Shift the wallpaper slightly between workspaces"
                                         icon: "panorama"
@@ -465,6 +471,9 @@ PanelWindow {
                                                     radius: height / 2
                                                     color: Theme.surfaceContainerHighest
                                                     TextInput {
+                                                        cursorDelegate: AccentCaret {}
+                                                        selectionColor: Theme.primary
+                                                        selectedTextColor: Theme.onPrimary
                                                         id: layoutName
                                                         anchors.fill: parent
                                                         anchors.leftMargin: Theme.spaceMd
@@ -878,6 +887,9 @@ PanelWindow {
                                                     }
 
                                                     TextInput {
+                                                        cursorDelegate: AccentCaret {}
+                                                        selectionColor: Theme.primary
+                                                        selectedTextColor: Theme.onPrimary
                                                         Layout.fillWidth: true
                                                         text: root.appFilter
                                                         color: Theme.onSurface
@@ -1015,6 +1027,9 @@ PanelWindow {
                                                     color: Theme.surfaceContainer
 
                                                     TextInput {
+                                                        cursorDelegate: AccentCaret {}
+                                                        selectionColor: Theme.primary
+                                                        selectedTextColor: Theme.onPrimary
                                                         id: weatherInput
                                                         anchors.fill: parent
                                                         anchors.leftMargin: Theme.spaceMd
@@ -1117,6 +1132,15 @@ PanelWindow {
                                         }
                                     }
                                 }
+                            }
+                        }
+
+                            TouchScrollBar {
+                                id: bodyScrollBar
+                                anchors.top: parent.top
+                                anchors.bottom: parent.bottom
+                                anchors.right: parent.right
+                                target: bodyFlick
                             }
                         }
                     }

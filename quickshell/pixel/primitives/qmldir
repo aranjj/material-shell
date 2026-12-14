@@ -8,3 +8,7 @@ Chip 1.0 Chip.qml
 Card 1.0 Card.qml
 HyprlandLogo 1.0 HyprlandLogo.qml
 DistroLogo 1.0 DistroLogo.qml
+
+PanelMotion 1.0 PanelMotion.qml
+AccentCaret 1.0 AccentCaret.qml
+TouchScrollBar 1.0 TouchScrollBar.qml
