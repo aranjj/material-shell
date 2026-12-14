@@ -388,6 +388,8 @@ Singleton {
     // Shared floating surfaces retain the user's glass opacity.
     readonly property color islandFill: Qt.tint(glassSurfaceContainer,
         Qt.rgba(primary.r, primary.g, primary.b, isDark ? 0.055 : 0.04))
+    readonly property color islandCardFill: Qt.tint(glassSurfaceContainerHigh,
+        Qt.rgba(primary.r, primary.g, primary.b, isDark ? 0.08 : 0.055))
     readonly property color islandEdge: Qt.rgba(onSurface.r, onSurface.g, onSurface.b, isDark ? 0.12 : 0.10)
     readonly property color islandInset: Qt.rgba(primary.r, primary.g, primary.b, isDark ? 0.14 : 0.10)
     readonly property color glassBorder: Qt.rgba(onSurface.r, onSurface.g, onSurface.b, glassBorderAlpha)

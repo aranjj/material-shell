@@ -154,9 +154,9 @@ PanelWindow {
             width: parent.width
             height: Math.min(maxAllowedHeight, bodyCol.implicitHeight + Theme.spaceLg * 2)
             radius: Theme.radiusWindow
-            color: Theme.glassSurfaceContainer
+            color: Theme.islandFill
             border.width: Theme.borderOutline
-            border.color: Theme.glassBorder
+            border.color: Theme.islandEdge
             clip: true
             opacity: root.animOpen ? 1.0 : 0.0
 
@@ -196,9 +196,9 @@ PanelWindow {
                         Layout.fillWidth: true
                         implicitHeight: glanceRow.implicitHeight + Theme.spaceMd * 2
                         radius: Theme.radiusCard
-                        color: Theme.glassSurfaceContainerHigh
+                        color: Theme.islandCardFill
                         border.width: Theme.borderOutline
-                        border.color: Theme.glassBorder
+                        border.color: Theme.islandEdge
 
                         RowLayout {
                             id: glanceRow
@@ -330,7 +330,7 @@ PanelWindow {
                             visible: listFlick.contentHeight > listFlick.height && !listFlick.atYEnd
                             gradient: Gradient {
                                 GradientStop { position: 0.0; color: Theme.colorTransparent }
-                                GradientStop { position: 1.0; color: Theme.glassSurfaceContainer }
+                                GradientStop { position: 1.0; color: Theme.islandFill }
                             }
                         }
                     }
@@ -341,9 +341,9 @@ PanelWindow {
                         Layout.fillWidth: true
                         implicitHeight: calCol.implicitHeight + Theme.spaceMd * 2
                         radius: Theme.radiusCard
-                        color: Theme.glassSurfaceContainerHigh
+                        color: Theme.islandCardFill
                         border.width: Theme.borderOutline
-                        border.color: Theme.glassBorder
+                        border.color: Theme.islandEdge
 
                         ColumnLayout {
                             id: calCol

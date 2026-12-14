@@ -28,7 +28,9 @@ ColumnLayout {
             Layout.fillWidth: true
             implicitHeight: body.implicitHeight + Theme.spaceLg * 2
             radius: Theme.dp(24)
-            color: Theme.surfaceContainerHigh
+            color: Theme.islandCardFill
+            border.width: Theme.borderOutline
+            border.color: Theme.islandEdge
             ColumnLayout {
                 id: body
                 anchors.fill: parent
@@ -131,12 +133,12 @@ ColumnLayout {
                 width: Theme.dp(64)
                 height: width
                 radius: Theme.dp(24)
-                color: Theme.secondaryContainer
+                color: Theme.primaryContainer
                 Icon {
                     anchors.centerIn: parent
                     name: NotificationService.dnd ? "notifications_off" : "notifications_none"
                     size: Theme.dp(28)
-                    iconColor: Theme.onSecondaryContainer
+                    iconColor: Theme.onPrimaryContainer
                 }
             }
             Text {

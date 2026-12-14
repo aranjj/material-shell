@@ -261,7 +261,9 @@ Item {
                 width: Math.min(details.width, alertRow.implicitWidth + Theme.spaceLg * 2)
                 height: Theme.dp(40)
                 radius: height / 2
-                color: Theme.glassSurfaceContainerHigh
+                color: Theme.islandFill
+                border.width: Theme.borderOutline
+                border.color: Theme.islandEdge
                 Row {
                     id: alertRow
                     anchors.centerIn: parent
@@ -306,7 +308,9 @@ Item {
         width: Math.min(root.contentWidth, Theme.widgetCellWidth * 4 + Theme.widgetCellGap * 3)
         height: Theme.widgetCellHeight * 2 + Theme.widgetCellGap
         radius: Theme.dp(28)
-        color: Theme.glassSurfaceContainerHigh
+        color: Theme.islandFill
+        border.width: Theme.borderOutline
+        border.color: Theme.islandEdge
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: Theme.dp(18)
@@ -384,6 +388,7 @@ Item {
                 MediaControl {
                     visible: mediaCard.width >= Theme.dp(285)
                     iconName: "skip_previous"
+                    color: Theme.islandInset
                     usable: MediaService.canGoPrevious
                     onActivated: MediaService.previous()
                 }
@@ -397,6 +402,7 @@ Item {
                 }
                 MediaControl {
                     iconName: "skip_next"
+                    color: Theme.islandInset
                     usable: MediaService.canGoNext
                     onActivated: MediaService.next()
                 }
@@ -442,9 +448,9 @@ Item {
             width: parent.width
             height: Theme.dp(52)
             radius: height / 2
-            color: Theme.glassSurfaceContainerHigh
+            color: Theme.islandFill
             border.width: Theme.borderOutline
-            border.color: passwordField.activeFocus ? Theme.primary : Theme.glassBorder
+            border.color: passwordField.activeFocus ? Theme.primary : Theme.islandEdge
             RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: Theme.spaceMd
