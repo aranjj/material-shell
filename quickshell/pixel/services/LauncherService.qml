@@ -215,14 +215,41 @@ Singleton {
         return false;
     }
 
+    // Cache executable names only. Never evaluate the search text during lookup.
+    property var commands: new Set()
+    Process {
+        running: true
+        command: ["python3", "-c", `import json, os
+names = set()
+for directory in os.get_exec_path():
+    if not os.path.isabs(directory):
+        continue
+    try:
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                if entry.is_file() and os.access(entry.path, os.X_OK):
+                    names.add(entry.name)
+    except OSError:
+        continue
+print(json.dumps(list(names)))`]
+        stdout: StdioCollector {
+            onStreamFinished: if (text.trim()) root.commands = new Set(JSON.parse(text))
+        }
+    }
+    function commandRows(cmd, explicit) {
+        const first = cmd.split(/\s+/, 1)[0];
+        if (!explicit && (!commands.has(first) || /^(reboot|poweroff|shutdown|halt|suspend|lock|restart|sleep)$/i.test(cmd)))
+            return [];
+        const terminal = {kind:"shell", cmd, inTerminal:true, title:"Run in terminal", subtitle:cmd, iconName:"terminal"};
+        const background = {kind:"shell", cmd, inTerminal:false, title:"Run in background", subtitle:cmd, iconName:"play_arrow"};
+        return explicit ? [background, terminal] : [terminal, background];
+    }
+
     function runShellCommand(cmd, inTerminal) {
         const clean = (cmd || "").trim();
         if (!clean) return;
-        if (inTerminal) {
-            Quickshell.execDetached(["kitty", "-e", "sh", "-c", clean + "; echo; printf 'Press Enter to close...'; read -r _"]);
-        } else {
-            Quickshell.execDetached(["sh", "-c", clean]);
-        }
+        const args = ["sh", "-c", clean];
+        Quickshell.execDetached(inTerminal ? ["kitty", "--hold", ...args] : args);
     }
 
     // Infer a browser destination only for HTTP(S), hostnames and local servers.

@@ -74,7 +74,7 @@ Scope {
         const math = !mode && LauncherService.looksLikeMath(raw);
         LauncherService.evaluateCalc(math ? raw.replace(/^=/, "") : "");
         const browse = text.startsWith("/") || text.startsWith("~");
-        const local = !mode && !math && !LauncherService.browserUrl(raw) && !/^(?:[>@?]|(?:task|timer|volume|brightness)\s|www\.)/i.test(raw) && !raw.includes("://") && raw !== "help";
+        const local = !mode && !math && !LauncherService.commandRows(text, false).length && !LauncherService.browserUrl(raw) && !/^(?:[>@?]|(?:task|timer|volume|brightness)\s|www\.)/i.test(raw) && !raw.includes("://") && raw !== "help";
         LauncherService.searchFiles(mode === "file" || (local && (browse || text.length >= 3)) ? text : "");
         Qt.callLater(() => resultList.positionViewAtBeginning());
     }
@@ -212,7 +212,7 @@ Scope {
         }
         if (isShellMode) {
             const cmd = q.slice(1).trim();
-            return cmd ? [false,true].map(t => ({kind:"shell",cmd,inTerminal:t,title:cmd,subtitle:t?"Run in terminal":"Run in background",iconName:"terminal"}))
+            return cmd ? LauncherService.commandRows(cmd, true)
                        : [hint("Run a command", "Type a shell command after >","terminal")];
         }
         if (isWebMode) return q.length > 1 ? [web(q.slice(1).trim())] : [hint("Search the web","Type a query after ?")];
@@ -266,6 +266,7 @@ Scope {
         const firstApp = topApps[0]?.title.toLowerCase().startsWith(q.toLowerCase()) ? topApps.shift() : null;
         out.push(...exact);
         if (firstApp) out.push(firstApp);
+        if (!exact.length) out.push(...LauncherService.commandRows(q, false));
         out.push(...strong, ...windows.slice(0,1), ...topApps, ...matches.filter(a=>a.score<510), ...windows.slice(1,2));
         if (!out.length && LauncherService.filePending) out.push(hint("Searching files…","Local results","folder"));
         out.push(...files.slice(0,6),...apps.slice(3));
