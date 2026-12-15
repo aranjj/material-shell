@@ -9,8 +9,10 @@ Singleton {
     id: root
 
     readonly property string homeDir: Quickshell.env("HOME") || "/home/aran"
+    readonly property string xdgConfigHome: Quickshell.env("XDG_CONFIG_HOME") || (homeDir + "/.config")
     readonly property string configDir: homeDir + "/.config/hyprquickshell"
     readonly property string configPath: configDir + "/config.json"
+    readonly property string hypridleConfPath: xdgConfigHome + "/hypr/hypridle.conf"
 
     property real uiScale: 1.0
     property string weatherLocation: ""
@@ -114,6 +116,42 @@ Singleton {
     property bool glowEnabled: false
     property bool lockscreenBlur: false
     property bool warpOnMonitorChange: false
+
+    // Hyprsunset & Hypridle configuration
+    property int nightLightTemp: 3000
+    property int nightLightGamma: 100
+    property bool hypridleEnabled: true
+    property bool hypridleLockBeforeSleep: true
+    property int hypridleDimTimeout: 150
+    property int hypridleLockTimeout: 300
+    property int hypridleDpmsTimeout: 330
+    property int hypridleSuspendTimeout: 1800
+
+    function setNightLightTemp(temp) {
+        const clamped = Math.max(1500, Math.min(6500, Math.round(temp / 50) * 50));
+        nightLightTemp = clamped;
+        NightLightService.setTemperature(clamped);
+        _saveConfig();
+    }
+
+    function setNightLightGamma(gamma) {
+        const clamped = Math.max(40, Math.min(100, Math.round(gamma / 5) * 5));
+        nightLightGamma = clamped;
+        NightLightService.setGamma(clamped);
+        _saveConfig();
+    }
+
+    function setHypridleSetting(key, value) {
+        if (key === "enabled") hypridleEnabled = !!value;
+        else if (key === "lockBeforeSleep") hypridleLockBeforeSleep = !!value;
+        else if (key === "dimTimeout") hypridleDimTimeout = Math.max(0, Math.round(Number(value) || 0));
+        else if (key === "lockTimeout") hypridleLockTimeout = Math.max(0, Math.round(Number(value) || 0));
+        else if (key === "dpmsTimeout") hypridleDpmsTimeout = Math.max(0, Math.round(Number(value) || 0));
+        else if (key === "suspendTimeout") hypridleSuspendTimeout = Math.max(0, Math.round(Number(value) || 0));
+        else return;
+        hypridleTimer.restart();
+        _saveConfig();
+    }
 
     function setHyprEffect(key, value) {
         if (key === "blurEnabled") blurEnabled = !!value;
@@ -243,6 +281,28 @@ Singleton {
                 if (he.warpOnMonitorChange !== undefined) warpOnMonitorChange = !!he.warpOnMonitorChange;
             }
             hyprEffectsTimer.restart();
+            if (c.nightLight && typeof c.nightLight === "object") {
+                if (typeof c.nightLight.temperature === "number" && Number.isFinite(c.nightLight.temperature)) {
+                    nightLightTemp = Math.max(1500, Math.min(6500, Math.round(c.nightLight.temperature / 50) * 50));
+                }
+                if (typeof c.nightLight.gamma === "number" && Number.isFinite(c.nightLight.gamma)) {
+                    nightLightGamma = Math.max(40, Math.min(100, Math.round(c.nightLight.gamma / 5) * 5));
+                }
+            }
+            NightLightService.setTemperature(nightLightTemp);
+            NightLightService.setGamma(nightLightGamma);
+            if (c.hypridle && typeof c.hypridle === "object") {
+                const hi = c.hypridle;
+                if (hi.enabled !== undefined) hypridleEnabled = !!hi.enabled;
+                if (hi.lockBeforeSleep !== undefined) hypridleLockBeforeSleep = !!hi.lockBeforeSleep;
+                if (typeof hi.dimTimeout === "number" && Number.isFinite(hi.dimTimeout)) hypridleDimTimeout = Math.max(0, Math.round(hi.dimTimeout));
+                if (typeof hi.lockTimeout === "number" && Number.isFinite(hi.lockTimeout)) hypridleLockTimeout = Math.max(0, Math.round(hi.lockTimeout));
+                if (typeof hi.dpmsTimeout === "number" && Number.isFinite(hi.dpmsTimeout)) hypridleDpmsTimeout = Math.max(0, Math.round(hi.dpmsTimeout));
+                if (typeof hi.suspendTimeout === "number" && Number.isFinite(hi.suspendTimeout)) hypridleSuspendTimeout = Math.max(0, Math.round(hi.suspendTimeout));
+            }
+            if (!hypridleEnabled) {
+                Quickshell.execDetached(["pkill", "-x", "hypridle"]);
+            }
             console.log("QS_DEBUG [Config]", "loaded dock=" + dockEnabled, "pinned=" + pinnedApps.length);
         } catch (e) {
             console.warn("[ConfigService] Failed to parse config.json:", e);
@@ -257,6 +317,15 @@ Singleton {
             seekbar: root.seekbar,
             tray: { pinned: root.trayPinned, hidden: root.trayHidden },
             appearance: { monochromeTray: root.monochromeTray, accentPointer: root.accentPointer, parallax: root.parallax, drawerThemed: root.drawerThemed, glass: root.shellGlass, lockScreen: root.lockLook },
+            nightLight: { temperature: root.nightLightTemp, gamma: root.nightLightGamma },
+            hypridle: {
+                enabled: root.hypridleEnabled,
+                lockBeforeSleep: root.hypridleLockBeforeSleep,
+                dimTimeout: root.hypridleDimTimeout,
+                lockTimeout: root.hypridleLockTimeout,
+                dpmsTimeout: root.hypridleDpmsTimeout,
+                suspendTimeout: root.hypridleSuspendTimeout
+            },
             hyprEffects: {
                 blurEnabled: root.blurEnabled,
                 blurVariant: root.blurVariant,
@@ -456,7 +525,18 @@ Singleton {
         glowEnabled = false;
         lockscreenBlur = false;
         warpOnMonitorChange = false;
+        nightLightTemp = 3000;
+        nightLightGamma = 100;
+        NightLightService.setTemperature(nightLightTemp);
+        NightLightService.setGamma(nightLightGamma);
+        hypridleEnabled = true;
+        hypridleLockBeforeSleep = true;
+        hypridleDimTimeout = 150;
+        hypridleLockTimeout = 300;
+        hypridleDpmsTimeout = 330;
+        hypridleSuspendTimeout = 1800;
         hyprEffectsTimer.restart();
+        hypridleTimer.restart();
         _saveConfig();
         console.log("QS_DEBUG [Config]", "resetDefaults");
     }
@@ -577,6 +657,78 @@ Singleton {
         function onPrimaryChanged() {
             if (root.glowEnabled) hyprEffectsTimer.restart();
         }
+    }
+
+    function _buildHypridleConf() {
+        const lines = [
+            "general {",
+            "    lock_cmd = qs ipc -p \"$HOME/.config/quickshell/shell.qml\" call lock lock"
+        ];
+        if (root.hypridleLockBeforeSleep) {
+            lines.push("    before_sleep_cmd = loginctl lock-session");
+        }
+        lines.push("    after_sleep_cmd = hyprctl dispatch 'hl.dsp.dpms({action = \"on\"})'");
+        lines.push("}");
+
+        if (root.hypridleDimTimeout > 0) {
+            lines.push("");
+            lines.push("listener {");
+            lines.push("    timeout = " + root.hypridleDimTimeout);
+            lines.push("    on-timeout = brightnessctl -s set 10");
+            lines.push("    on-resume = brightnessctl -r");
+            lines.push("}");
+        }
+        if (root.hypridleLockTimeout > 0) {
+            lines.push("");
+            lines.push("listener {");
+            lines.push("    timeout = " + root.hypridleLockTimeout);
+            lines.push("    on-timeout = loginctl lock-session");
+            lines.push("}");
+        }
+        if (root.hypridleDpmsTimeout > 0) {
+            lines.push("");
+            lines.push("listener {");
+            lines.push("    timeout = " + root.hypridleDpmsTimeout);
+            lines.push("    on-timeout = hyprctl dispatch 'hl.dsp.dpms({action = \"off\"})'");
+            lines.push("    on-resume = hyprctl dispatch 'hl.dsp.dpms({action = \"on\"})'");
+            lines.push("}");
+        }
+        if (root.hypridleSuspendTimeout > 0) {
+            lines.push("");
+            lines.push("listener {");
+            lines.push("    timeout = " + root.hypridleSuspendTimeout);
+            lines.push("    on-timeout = systemctl suspend");
+            lines.push("}");
+        }
+        return lines.join("\n") + "\n";
+    }
+
+    Timer {
+        id: hypridleTimer
+        interval: 220
+        repeat: false
+        onTriggered: {
+            hypridleApplyProc.running = false;
+            hypridleApplyProc.command = [
+                "python3", "-c",
+                "import pathlib, subprocess, sys, time\n"
+                + "p = pathlib.Path(sys.argv[1])\n"
+                + "p.parent.mkdir(parents=True, exist_ok=True)\n"
+                + "p.write_text(sys.argv[2])\n"
+                + "subprocess.run(['pkill', '-x', 'hypridle'], stderr=subprocess.DEVNULL)\n"
+                + "if sys.argv[3] == '1':\n"
+                + "    time.sleep(0.12)\n"
+                + "    subprocess.run(['hyprctl', 'dispatch', 'hl.dsp.exec_cmd(\"hypridle\")'], stdout=subprocess.DEVNULL)\n",
+                root.hypridleConfPath,
+                root._buildHypridleConf(),
+                root.hypridleEnabled ? "1" : "0"
+            ];
+            hypridleApplyProc.running = true;
+        }
+    }
+
+    Process {
+        id: hypridleApplyProc
     }
 
     Process {
