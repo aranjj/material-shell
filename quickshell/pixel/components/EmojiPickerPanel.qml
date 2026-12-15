@@ -15,10 +15,16 @@ PanelWindow {
     property bool panelShown: false
     property bool animOpen: false
     property string filterText: ""
-    property string activeCategory: "All"
+    property string activeCategory: "Recent"
     property int selectedIndex: 0
     property var allEmojis: []
     property var recentEmojis: []
+    property var clearedRecents: []
+    readonly property bool recentView: activeCategory === "Recent" && !filterText.trim()
+    onRecentViewChanged: if (!recentView) clearedRecents = []
+    property string targetAddress: ""
+    property string pendingEmoji: ""
+    readonly property string categoryLabel: categoryList.find(c => c.id === activeCategory)?.label || "All"
 
     readonly property string dataDir: (Quickshell.env("HOME") || "/home/aran") + "/.config/quickshell/data"
     readonly property var categoryList: [
@@ -47,7 +53,7 @@ PanelWindow {
 
     function filterEmojiList(emojis, filterStr, limit) {
         if (!emojis || emojis.length === 0) return [];
-        const max = limit || 240;
+        const max = limit || emojis.length;
         let q = (filterStr || "").trim().toLowerCase();
         if (!q) return emojis.slice(0, max);
         if (q.length > 1 && q.startsWith(":")) q = q.slice(1);
@@ -59,7 +65,7 @@ PanelWindow {
             const name = (item.n || "").toLowerCase();
             const sub = (item.s || "").toLowerCase();
             const grp = (item.g || "").toLowerCase();
-            if (name === q) exact.push(item);
+            if (item.e === q || name === q) exact.push(item);
             else if (name.startsWith(q)) prefix.push(item);
             else if (name.includes(" " + q) || sub.includes(q) || grp.includes(q)) word.push(item);
             else if (name.includes(q)) contain.push(item);
@@ -75,7 +81,7 @@ PanelWindow {
         } else if (activeCategory !== "All") {
             baseList = allEmojis.filter(item => item.g === activeCategory);
         }
-        return filterEmojiList(baseList, q, 240);
+        return filterEmojiList(q ? allEmojis : baseList, q);
     }
 
     readonly property var currentEmoji: (filteredEmojis.length > 0 && selectedIndex >= 0 && selectedIndex < filteredEmojis.length)
@@ -95,33 +101,48 @@ PanelWindow {
 
     function pickEmoji(item) {
         if (!item || !item.e) return;
-        const script = (Quickshell.env("HOME") || "/home/aran") + "/.config/quickshell/scripts/emoji-insert.sh";
-        console.log("QS_DEBUG [Emojis]", "insert=" + item.e, "name=" + (item.n || ""));
-
+        if (!isOpen) return;
+        pendingEmoji = item.e;
         const next = [item].concat((recentEmojis || []).filter(r => r.e !== item.e)).slice(0, 36);
         recentEmojis = next;
         recentsFile.setText(JSON.stringify(next));
         ShellState.closePanel();
-        Quickshell.execDetached([script, item.e]);
+
     }
 
     onFilteredEmojisChanged: {
-        if (selectedIndex >= filteredEmojis.length) {
-            selectedIndex = Math.max(0, filteredEmojis.length - 1);
-        }
+        selectedIndex = 0;
+        Qt.callLater(() => emojiGrid.positionViewAtBeginning());
     }
 
     onIsOpenChanged: {
         if (isOpen) {
             exitTimer.stop();
+            pendingEmoji = "";
+            targetAddress = "";
+            activeCategory = "Recent";
             filterText = "";
             selectedIndex = 0;
-            panelShown = true;
-            animOpen = true;
-            Qt.callLater(() => searchInput.forceActiveFocus());
+            capture.running = true;
         } else {
+            clearedRecents = [];
             animOpen = false;
             exitTimer.restart();
+        }
+    }
+
+    Process {
+        id: capture
+        command: ["hyprctl", "activewindow", "-j"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (!root.isOpen) return;
+                try { root.targetAddress = JSON.parse(text).address || ""; }
+                catch (_) { root.targetAddress = ""; }
+                root.panelShown = true;
+                root.animOpen = true;
+                Qt.callLater(() => searchInput.forceActiveFocus());
+            }
         }
     }
 
@@ -151,7 +172,14 @@ PanelWindow {
         interval: Theme.durationPanelExit
         repeat: false
         onTriggered: {
-            if (!root.isOpen) root.panelShown = false;
+            if (root.isOpen) return;
+            root.panelShown = false;
+            if (root.pendingEmoji) {
+                const emoji = root.pendingEmoji;
+                const target = root.targetAddress;
+                root.pendingEmoji = "";
+                Qt.callLater(() => Quickshell.execDetached(["bash", root.dataDir + "/../scripts/emoji-insert.sh", emoji, target]));
+            }
         }
     }
 
@@ -171,7 +199,7 @@ PanelWindow {
     color: Theme.colorTransparent
     WlrLayershell.namespace: "pixel-emojis"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: isOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: isOpen && animOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
 
     anchors {
@@ -227,7 +255,7 @@ PanelWindow {
                 // Search Pill
                 Rectangle {
                     Layout.fillWidth: true
-                    height: Theme.inputHeight
+                    Layout.preferredHeight: Theme.dp(46)
                     radius: height / 2
                     color: Theme.glassSurfaceContainerHigh
                     border.width: Theme.borderOutline
@@ -240,7 +268,7 @@ PanelWindow {
                         spacing: Theme.spaceSm
 
                         Icon {
-                            name: "mood"
+                            name: "search"
                             filled: true
                             size: Theme.iconMd
                             iconColor: Theme.primary
@@ -251,6 +279,7 @@ PanelWindow {
                             selectionColor: Theme.primary
                             selectedTextColor: Theme.onPrimary
                             id: searchInput
+                            clip: true
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             verticalAlignment: TextInput.AlignVCenter
@@ -267,12 +296,13 @@ PanelWindow {
                                 anchors.fill: parent
                                 verticalAlignment: TextInput.AlignVCenter
                                 visible: !searchInput.text
-                                text: "Search emojis..."
+                                text: "Search all emojis"
                                 color: Theme.onSurfaceVariant
                                 font: searchInput.font
                                 elide: Text.ElideRight
                             }
 
+                            Keys.onEnterPressed: root.pickEmoji(root.currentEmoji)
                             Keys.onEscapePressed: event => {
                                 event.accepted = true;
                                 ShellState.closePanel();
@@ -294,14 +324,14 @@ PanelWindow {
                             Keys.onDownPressed: event => {
                                 if (root.filteredEmojis.length === 0) return;
                                 event.accepted = true;
-                                const cols = Math.max(1, Math.floor(emojiGrid.width / emojiGrid.cellWidth));
+                                const cols = emojiGrid.columns;
                                 root.selectedIndex = Math.min(root.filteredEmojis.length - 1, root.selectedIndex + cols);
                                 emojiGrid.positionViewAtIndex(root.selectedIndex, GridView.Contain);
                             }
                             Keys.onUpPressed: event => {
                                 if (root.filteredEmojis.length === 0) return;
                                 event.accepted = true;
-                                const cols = Math.max(1, Math.floor(emojiGrid.width / emojiGrid.cellWidth));
+                                const cols = emojiGrid.columns;
                                 root.selectedIndex = Math.max(0, root.selectedIndex - cols);
                                 emojiGrid.positionViewAtIndex(root.selectedIndex, GridView.Contain);
                             }
@@ -313,31 +343,76 @@ PanelWindow {
                     }
                 }
 
-                // Category Chips Row
-                Flickable {
+                RowLayout {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Theme.chipHeight
-                    contentWidth: catRow.implicitWidth
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-
-                    Row {
-                        id: catRow
-                        spacing: Theme.spaceXs
-
-                        Repeater {
-                            model: root.categoryList
-                            delegate: Chip {
-                                required property var modelData
-                                icon: modelData.icon
-                                label: modelData.label
-                                selected: root.activeCategory === modelData.id
+                    spacing: Theme.dp(2)
+                    Repeater {
+                        model: root.categoryList
+                        Rectangle {
+                            id: category
+                            required property var modelData
+                            readonly property bool selected: !root.filterText.trim() && root.activeCategory === modelData.id
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Layout.preferredHeight: Theme.dp(36)
+                            radius: height / 2
+                            color: selected ? Theme.primaryContainer : categoryMouse.containsMouse ? Theme.islandInset : "transparent"
+                            Accessible.name: modelData.label
+                            Accessible.role: Accessible.Button
+                            Behavior on color { ColorAnimation { duration: Theme.durationState } }
+                            Icon {
+                                anchors.centerIn: parent
+                                name: category.modelData.icon
+                                filled: category.selected
+                                size: Theme.dp(20)
+                                iconColor: category.selected ? Theme.onPrimaryContainer : Theme.onSurfaceVariant
+                            }
+                            MouseArea {
+                                id: categoryMouse
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                hoverEnabled: true
                                 onClicked: {
-                                    root.activeCategory = modelData.id;
-                                    root.selectedIndex = 0;
+                                    root.filterText = "";
+                                    root.activeCategory = category.modelData.id;
+                                    searchInput.forceActiveFocus();
                                 }
                             }
                         }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Theme.spaceSm
+                    Layout.rightMargin: Theme.spaceSm
+                    Text {
+                        Layout.fillWidth: true
+                        text: root.filterText.trim() ? "Search results" : root.activeCategory === "All" ? "All emojis" : root.categoryLabel
+                        color: Theme.onSurface
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fontBody
+                        font.weight: Theme.weightMedium
+                    }
+                    Pill {
+                        visible: root.recentView && (root.recentEmojis.length > 0 || root.clearedRecents.length > 0)
+                        label: root.clearedRecents.length ? "Undo" : "Clear recents"
+                        icon: root.clearedRecents.length ? "undo" : "delete_sweep"
+                        fillColor: Theme.surfaceContainerHigh
+                        contentColor: Theme.primary
+                        onClicked: {
+                            const previous = root.recentEmojis;
+                            root.recentEmojis = root.clearedRecents;
+                            root.clearedRecents = previous;
+                            recentsFile.setText(JSON.stringify(root.recentEmojis));
+                            searchInput.forceActiveFocus();
+                        }
+                    }
+                    Text {
+                        text: root.filteredEmojis.length
+                        color: Theme.primary
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fontLabel
                     }
                 }
 
@@ -355,7 +430,10 @@ PanelWindow {
                         id: emojiGrid
                         anchors.fill: parent
                         anchors.margins: Theme.spaceSm
-                        cellWidth: Theme.emojiCellSize
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        readonly property int columns: Math.max(1, Math.floor(width / Theme.emojiCellSize))
+                        cellWidth: width / columns
                         cellHeight: Theme.emojiCellSize
                         model: root.filteredEmojis
                         currentIndex: root.selectedIndex
@@ -366,7 +444,7 @@ PanelWindow {
                             required property int index
                             readonly property bool isSel: index === root.selectedIndex
 
-                            width: Theme.emojiCellSize
+                            width: emojiGrid.cellWidth
                             height: Theme.emojiCellSize
                             radius: isSel ? Theme.radiusArt : (height / 2)
                             color: isSel ? Theme.primaryContainer : Theme.colorTransparent
@@ -381,7 +459,10 @@ PanelWindow {
                             Text {
                                 anchors.centerIn: parent
                                 text: eCell.modelData.e || ""
-                                font.pixelSize: Theme.emojiFontSize
+                                font.family: "Noto Color Emoji"
+                                font.pixelSize: Theme.dp(25)
+                                scale: eMouse.pressed ? 0.92 : eMouse.containsMouse ? 1.12 : 1
+                                Behavior on scale { NumberAnimation { duration: 120; easing.type: Theme.easingEnter } }
                             }
 
                             MouseArea {
@@ -389,7 +470,7 @@ PanelWindow {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onEntered: root.selectedIndex = eCell.index
+                                onPositionChanged: root.selectedIndex = eCell.index
                                 onClicked: root.pickEmoji(eCell.modelData)
                             }
                         }
@@ -398,21 +479,37 @@ PanelWindow {
                     Text {
                         visible: root.filteredEmojis.length === 0
                         anchors.centerIn: parent
-                        text: root.activeCategory === "Recent" ? "No recent emojis yet" : "No matching emojis"
+                        text: root.recentView ? "No recent emojis yet" : "No matching emojis"
                         color: Theme.onSurfaceVariant
                         font.family: Theme.fontUi
                         font.pixelSize: Theme.fontLabel
                     }
                 }
 
-                // Footer Name Preview
-                Text {
+                RowLayout {
                     Layout.fillWidth: true
-                    text: root.currentEmoji ? (root.currentEmoji.e + "  " + (root.currentEmoji.n || "")) : "Click or press Enter to copy"
-                    color: Theme.onSurfaceVariant
-                    font.family: Theme.fontUi
-                    font.pixelSize: Theme.fontCaption
-                    elide: Text.ElideRight
+                    spacing: Theme.spaceSm
+                    Text {
+                        text: root.currentEmoji?.e || ""
+                        font.family: "Noto Color Emoji"
+                        font.pixelSize: Theme.dp(30)
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: root.currentEmoji?.n || (root.recentView ? "Search or choose a category" : "Try another search")
+                        color: Theme.onSurface
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fontLabel
+                        elide: Text.ElideRight
+                    }
+                    Pill {
+                        icon: "keyboard_return"
+                        label: root.targetAddress ? "Insert" : "Copy"
+                        enabled: !!root.currentEmoji
+                        fillColor: Theme.primary
+                        contentColor: Theme.onPrimary
+                        onClicked: root.pickEmoji(root.currentEmoji)
+                    }
                 }
             }
         }

@@ -1,35 +1,32 @@
 #!/usr/bin/env bash
-# ─────────────────────────────────────────────────────────
-# QuickShell Emoji Inserter
-# Copies selected emoji to clipboard and pastes into active window
-# ─────────────────────────────────────────────────────────
-
-set -e
-
-EMOJI="$1"
-if [ -z "$EMOJI" ]; then
+# The picker starts this helper only once its keyboard layer has closed.
+set -eu
+emoji=${1:-}
+target=${2:-}
+[[ -n $emoji ]] || exit 0
+copy() { wl-copy -- "$emoji"; }
+if [[ ! $target =~ ^0x[0-9a-fA-F]+$ ]]; then
+    copy
     exit 0
 fi
-
-# 1. Copy to clipboard (both CLIPBOARD and PRIMARY selection for full compatibility)
-wl-copy "$EMOJI"
-wl-copy --primary "$EMOJI"
-
-# 2. Wait briefly for Quickshell overlay to unmap and focus to return to target window
-sleep 0.15
-
-# 3. Detect active window class
-ACTIVE_CLASS=$(hyprctl activewindow -j 2>/dev/null | jq -r '.class // empty' 2>/dev/null || echo "")
-
-# 4. Simulate paste key combination
-case "$ACTIVE_CLASS" in
-    [kK]itty|[aA]lacritty|[fF]oot*|[wW]ezterm*|[gG]hostty*|[kK]onsole*|*Terminal*|*terminal*|[xX]term*|[uU]rxvt*|st|st-256color)
-        # Terminal applications use Ctrl+Shift+V (or Shift+Insert as fallback)
-        wtype -M ctrl -M shift -s 20 -k v -s 20 -m shift -m ctrl 2>/dev/null || \
-        wtype -M shift -s 20 -k Insert -s 20 -m shift 2>/dev/null
-        ;;
-    *)
-        # General GUI applications (browsers, editors, chat) use Ctrl+V
-        wtype -M ctrl -s 20 -k v -s 20 -m ctrl 2>/dev/null
-        ;;
+for _ in {1..12}; do
+    window=$(hyprctl activewindow -j 2>/dev/null || echo '{}')
+    address=$(jq -r '.address // empty' <<<"$window")
+    [[ -n $address ]] && break
+    sleep 0.025
+done
+if [[ $address != "$target" ]]; then
+    copy
+    exit 0
+fi
+app=$(jq -r '.class // "" | ascii_downcase' <<<"$window")
+case "$app" in
+    *kitty*|*alacritty*|*foot*|*wezterm*|*ghostty*|*konsole*|*terminal*|*xterm*|*urxvt*|st|st-256color)
+        keys=(-M ctrl -M shift -k v -m shift -m ctrl) ;;
+    *chrome*|*chromium*|*electron*|*chatgpt*|*code*|*discord*|*brave*|*vivaldi*) keys=(-M ctrl -k v -m ctrl) ;;
+    *) wtype -- "$emoji" && exit 0; keys=(-M ctrl -k v -m ctrl) ;;
 esac
+copy
+sleep 0.05
+[[ $(hyprctl activewindow -j | jq -r '.address // empty') == "$target" ]] || exit 0
+wtype "${keys[@]}"
