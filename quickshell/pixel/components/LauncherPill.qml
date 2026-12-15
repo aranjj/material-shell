@@ -129,7 +129,11 @@ Scope {
             ["Toggle sound mute", "volume_off", "mute unmute", () => AudioService.toggleMute()],
             ["Play or pause", "play_arrow", "music media", () => MediaService.togglePlaying()],
             ["Next track", "skip_next", "skip song", () => MediaService.next()],
-            ["Previous track", "skip_previous", "song", () => MediaService.previous()]
+            ["Previous track", "skip_previous", "song", () => MediaService.previous()],
+            ["Lock", "lock", "lockscreen", () => SystemInfoService.lockScreen(), "Lock this session"],
+            ["Sleep", "bedtime", "suspend", () => SystemInfoService.sleepSystem(), "Lock and suspend"],
+            ["Restart", "restart_alt", "reboot", () => SystemInfoService.restartSystem(), "Restart this computer", true],
+            ["Power off", "power_settings_new", "shutdown", () => SystemInfoService.shutdownSystem(), "Shut down this computer", true]
         ];
         for (const tab of ["appearance","effects","lockscreen","modules","dock","system"]) {
             entries.push([tab === "lockscreen" ? "Lock screen settings" : tab[0].toUpperCase()+tab.slice(1)+" settings",
@@ -139,9 +143,11 @@ Scope {
         const key = normalize(q);
         return entries.map((e, order) => {
             const name = normalize(e[0]);
-            const score = !key ? 1 : name === key ? 1100 : name.startsWith(key) ? 600
+            const powerAlias = e[4] && e[2] === key;
+            const score = !key ? 1 : (name === key || powerAlias) ? 1100 : name.startsWith(key) ? 600
                 : e[2].split(" ").includes(key) ? 510 : name.includes(key) || normalize(e[2]).includes(key) ? 300 : 0;
-            return Object.assign(action(e[0], e[1], e[3]), {score, order});
+            const subtitle = e[5] ? e[4] + " · Confirmation required" : e[4];
+            return Object.assign(action(e[0], e[1], e[3], subtitle), {score, order, confirm: !!e[5]});
         }).filter(a => a.score > 0).sort((a,b) => b.score-a.score || a.order-b.order);
     }
     function windowRows(q) {
@@ -161,6 +167,10 @@ Scope {
         return rows.sort((a,b) => b.score-a.score);
     }
     function contextActions(row) {
+        if (row.confirm) return [
+            {kind:"back", title:"Cancel", subtitle:"Return to search", iconName:"arrow_back"},
+            action(row.title + " now", row.iconName, row.run, "Unsaved changes may be lost")
+        ];
         const result = [Object.assign({},row,{subtitle:"Open · Esc to go back"})];
         if (row.kind === "app") {
             const app = row.app;
@@ -178,7 +188,7 @@ Scope {
         return result;
     }
     function more(row) {
-        if (!row || !["app","file","window"].includes(row.kind) || contextRow) return;
+        if (!row || contextRow || (!row.confirm && !["app","file","window"].includes(row.kind))) return;
         previousIndex = selectedIndex;
         selectedIndex = 0;
         contextRow = row;
@@ -268,6 +278,8 @@ Scope {
     }
     function activateRow(row) {
         if (!row || row.kind === "hint") return;
+        if (row.confirm) { more(row); return; }
+        if (row.kind === "back") { back(); return; }
         if (row.kind === "fill") { fill(row.value); return; }
         ShellState.closePanel();
         switch (row.kind) {
