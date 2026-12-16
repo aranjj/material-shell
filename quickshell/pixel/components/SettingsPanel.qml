@@ -16,7 +16,7 @@ PanelWindow {
     readonly property bool isOpen: ShellState.activePanel === "settings"
     property bool panelShown: false
     property bool animOpen: false
-    property string activeTab: "appearance" // "appearance" | "wallpaper" | "effects" | "lockscreen" | "modules" | "dock" | "system"
+    property string activeTab: "appearance" // "appearance" | "nightlight" | "wallpaper" | "effects" | "lockscreen" | "modules" | "dock" | "idle" | "system"
     onActiveTabChanged: bodyFlick.contentY = 0
     property string appFilter: ""
     property bool confirmReset: false
@@ -34,7 +34,7 @@ PanelWindow {
             if (root.isOpen) ShellState.closePanel();
         }
         function openTab(tab: string): void {
-            const valid = ["appearance", "wallpaper", "effects", "lockscreen", "modules", "dock", "system"];
+            const valid = ["appearance", "nightlight", "wallpaper", "effects", "lockscreen", "modules", "dock", "idle", "system"];
             if (valid.indexOf(tab) !== -1) root.activeTab = tab;
             ShellState.openSettings();
         }
@@ -205,16 +205,31 @@ PanelWindow {
                                 }
                             }
 
-                            Repeater {
-                                model: [
-                                    { id: "appearance", label: "Appearance", icon: "palette" },
-                                    { id: "wallpaper", label: "Wallpaper", icon: "wallpaper" },
-                                    { id: "effects", label: "Effects", icon: "auto_awesome" },
-                                    { id: "lockscreen", label: "Lockscreen", icon: "lock" },
-                                    { id: "modules", label: "Modules", icon: "widgets" },
-                                    { id: "dock", label: "Dock & Bar", icon: "dock_to_bottom" },
-                                    { id: "system", label: "Weather & System", icon: "cloud" }
-                                ]
+                            Flickable {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                clip: true
+                                contentWidth: width
+                                contentHeight: navCol.implicitHeight
+                                boundsBehavior: Flickable.StopAtBounds
+
+                                ColumnLayout {
+                                    id: navCol
+                                    width: parent.width
+                                    spacing: Theme.spaceXs
+
+                                    Repeater {
+                                        model: [
+                                            { id: "appearance", label: "Appearance", icon: "palette" },
+                                            { id: "nightlight", label: "Night Light", icon: "nightlight" },
+                                            { id: "wallpaper", label: "Wallpaper", icon: "wallpaper" },
+                                            { id: "effects", label: "Effects", icon: "auto_awesome" },
+                                            { id: "lockscreen", label: "Lockscreen", icon: "lock" },
+                                            { id: "modules", label: "Modules", icon: "widgets" },
+                                            { id: "dock", label: "Dock & Bar", icon: "dock_to_bottom" },
+                                            { id: "idle", label: "Idle & Sleep", icon: "bedtime" },
+                                            { id: "system", label: "Weather & System", icon: "cloud" }
+                                        ]
                                 delegate: Rectangle {
                                     id: navBtn
                                     required property var modelData
@@ -269,9 +284,9 @@ PanelWindow {
                                         onClicked: root.activeTab = navBtn.modelData.id
                                     }
                                 }
+                                    }
+                                }
                             }
-
-                            Item { Layout.fillHeight: true }
 
                             // Footer path hint
                             Text {
@@ -303,11 +318,13 @@ PanelWindow {
                                 Layout.fillWidth: true
                                 text: ({
                                     appearance: "Appearance & Theme",
+                                    nightlight: "Night Light (hyprsunset)",
                                     wallpaper: "Wallpaper & Layouts",
                                     effects: "Compositor & Effects",
                                     lockscreen: "Lockscreen",
                                     modules: "Shell Modules",
                                     dock: "Dock & Top Bar",
+                                    idle: "Idle & Sleep (hypridle)",
                                     system: "Weather & System"
                                 })[root.activeTab] || "Shell Settings"
                                 color: Theme.onSurface
@@ -383,98 +400,6 @@ PanelWindow {
                                         icon: "dark_mode"
                                         checked: ThemeModeService.isDark
                                         onToggled: ThemeModeService.toggle()
-                                    }
-
-                                    // Night Light (hyprsunset) Card
-                                    Rectangle {
-                                        Layout.fillWidth: true
-                                        implicitHeight: nlCol.implicitHeight + Theme.spaceMd * 2
-                                        radius: Theme.radiusCard
-                                        color: Theme.surfaceContainerHigh
-
-                                        ColumnLayout {
-                                            id: nlCol
-                                            anchors.fill: parent
-                                            anchors.margins: Theme.spaceMd
-                                            spacing: Theme.spaceSm
-
-                                            SettingSwitchRow {
-                                                title: "Night Light (hyprsunset)"
-                                                subtitle: NightLightService.active
-                                                    ? ("Active · " + NightLightService.temperature + "K · " + NightLightService.gamma + "% gamma")
-                                                    : (NightLightService.temperature + "K · " + NightLightService.gamma + "% gamma when enabled")
-                                                icon: "nightlight"
-                                                checked: NightLightService.active
-                                                onToggled: NightLightService.toggle()
-                                            }
-
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Text {
-                                                    text: "Color Temperature"
-                                                    color: Theme.onSurface
-                                                    font.family: Theme.fontUi
-                                                    font.pixelSize: Theme.fontLabel
-                                                    font.weight: Theme.weightMedium
-                                                }
-                                                Item { Layout.fillWidth: true }
-                                                Text {
-                                                    text: NightLightService.temperature + " K"
-                                                    color: Theme.onSurfaceVariant
-                                                    font.family: Theme.fontUi
-                                                    font.pixelSize: Theme.fontLabel
-                                                }
-                                            }
-
-                                            Slider {
-                                                Layout.fillWidth: true
-                                                value: Math.max(0, Math.min(1, (NightLightService.temperature - 1500) / 5000))
-                                                step: 0.02
-                                                onMoved: newValue => NightLightService.temperature = Math.max(1500, Math.min(6500, Math.round((1500 + newValue * 5000) / 50) * 50))
-                                                onCommitted: newValue => ConfigService.setNightLightTemp(1500 + newValue * 5000)
-                                            }
-
-                                            Flow {
-                                                Layout.fillWidth: true
-                                                spacing: Theme.spaceXs
-
-                                                Repeater {
-                                                    model: [2500, 3000, 3800, 4500, 5500]
-                                                    delegate: Chip {
-                                                        required property int modelData
-                                                        label: modelData + "K"
-                                                        selected: NightLightService.temperature === modelData
-                                                        onClicked: ConfigService.setNightLightTemp(modelData)
-                                                    }
-                                                }
-                                            }
-
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Text {
-                                                    text: "Display Gamma"
-                                                    color: Theme.onSurface
-                                                    font.family: Theme.fontUi
-                                                    font.pixelSize: Theme.fontLabel
-                                                    font.weight: Theme.weightMedium
-                                                }
-                                                Item { Layout.fillWidth: true }
-                                                Text {
-                                                    text: NightLightService.gamma + "%"
-                                                    color: Theme.onSurfaceVariant
-                                                    font.family: Theme.fontUi
-                                                    font.pixelSize: Theme.fontLabel
-                                                }
-                                            }
-
-                                            Slider {
-                                                Layout.fillWidth: true
-                                                value: Math.max(0, Math.min(1, (NightLightService.gamma - 40) / 60))
-                                                step: 0.05
-                                                onMoved: newValue => NightLightService.gamma = Math.max(40, Math.min(100, Math.round((40 + newValue * 60) / 5) * 5))
-                                                onCommitted: newValue => ConfigService.setNightLightGamma(40 + newValue * 60)
-                                            }
-                                        }
                                     }
 
                                     Rectangle {
@@ -571,6 +496,332 @@ PanelWindow {
                                                         label: Math.round(modelData * 100) + "%"
                                                         selected: Math.abs(ConfigService.uiScale - modelData) < 0.02
                                                         onClicked: ConfigService.setUiScale(modelData)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // ── TAB 1A: NIGHT LIGHT (HYPRSUNSET) ──────────
+                                ColumnLayout {
+                                    visible: root.activeTab === "nightlight"
+                                    Layout.fillWidth: true
+                                    spacing: Theme.spaceMd
+
+                                    SettingSwitchRow {
+                                        title: "Night Light"
+                                        subtitle: NightLightService.active
+                                            ? ("Active · " + NightLightService.temperature + "K · " + NightLightService.gamma + "% gamma")
+                                            : ("Off · Configured for " + NightLightService.temperature + "K · " + NightLightService.gamma + "%")
+                                        icon: "nightlight"
+                                        checked: NightLightService.active
+                                        onToggled: NightLightService.toggle()
+                                    }
+
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        implicitHeight: nlTempCol.implicitHeight + Theme.spaceMd * 2
+                                        radius: Theme.radiusCard
+                                        color: Theme.surfaceContainerHigh
+
+                                        ColumnLayout {
+                                            id: nlTempCol
+                                            anchors.fill: parent
+                                            anchors.margins: Theme.spaceMd
+                                            spacing: Theme.spaceSm
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                Text {
+                                                    text: "Color Temperature"
+                                                    color: Theme.onSurface
+                                                    font.family: Theme.fontUi
+                                                    font.pixelSize: Theme.fontBody
+                                                    font.weight: Theme.weightMedium
+                                                }
+                                                Item { Layout.fillWidth: true }
+                                                Text {
+                                                    text: NightLightService.temperature + " K"
+                                                    color: Theme.primary
+                                                    font.family: Theme.fontUi
+                                                    font.pixelSize: Theme.fontLabel
+                                                    font.weight: Theme.weightMedium
+                                                }
+                                            }
+
+                                            Slider {
+                                                Layout.fillWidth: true
+                                                value: Math.max(0, Math.min(1, (NightLightService.temperature - 1500) / 5000))
+                                                step: 0.02
+                                                onMoved: newValue => NightLightService.temperature = Math.max(1500, Math.min(6500, Math.round((1500 + newValue * 5000) / 50) * 50))
+                                                onCommitted: newValue => ConfigService.setNightLightTemp(1500 + newValue * 5000)
+                                            }
+
+                                            Text {
+                                                text: "Standard Presets"
+                                                color: Theme.onSurfaceVariant
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: Theme.fontLabel
+                                                font.weight: Theme.weightMedium
+                                            }
+
+                                            Flow {
+                                                Layout.fillWidth: true
+                                                spacing: Theme.spaceXs
+
+                                                Repeater {
+                                                    model: [
+                                                        { temp: 2000, label: "2000K · Candle" },
+                                                        { temp: 2700, label: "2700K · Warm" },
+                                                        { temp: 3000, label: "3000K · Default" },
+                                                        { temp: 3800, label: "3800K · Soft" },
+                                                        { temp: 4500, label: "4500K · Neutral" },
+                                                        { temp: 5500, label: "5500K · Daylight" },
+                                                        { temp: 6000, label: "6000K · Standard" }
+                                                    ]
+                                                    delegate: Chip {
+                                                        required property var modelData
+                                                        label: modelData.label
+                                                        selected: NightLightService.temperature === modelData.temp
+                                                        onClicked: ConfigService.setNightLightTemp(modelData.temp)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        implicitHeight: nlGammaCol.implicitHeight + Theme.spaceMd * 2
+                                        radius: Theme.radiusCard
+                                        color: Theme.surfaceContainerHigh
+
+                                        ColumnLayout {
+                                            id: nlGammaCol
+                                            anchors.fill: parent
+                                            anchors.margins: Theme.spaceMd
+                                            spacing: Theme.spaceSm
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                Text {
+                                                    text: "Display Gamma"
+                                                    color: Theme.onSurface
+                                                    font.family: Theme.fontUi
+                                                    font.pixelSize: Theme.fontBody
+                                                    font.weight: Theme.weightMedium
+                                                }
+                                                Item { Layout.fillWidth: true }
+                                                Text {
+                                                    text: NightLightService.gamma + "%"
+                                                    color: Theme.primary
+                                                    font.family: Theme.fontUi
+                                                    font.pixelSize: Theme.fontLabel
+                                                    font.weight: Theme.weightMedium
+                                                }
+                                            }
+
+                                            Slider {
+                                                Layout.fillWidth: true
+                                                value: Math.max(0, Math.min(1, (NightLightService.gamma - 40) / 60))
+                                                step: 0.05
+                                                onMoved: newValue => NightLightService.gamma = Math.max(40, Math.min(100, Math.round((40 + newValue * 60) / 5) * 5))
+                                                onCommitted: newValue => ConfigService.setNightLightGamma(40 + newValue * 60)
+                                            }
+
+                                            Flow {
+                                                Layout.fillWidth: true
+                                                spacing: Theme.spaceXs
+
+                                                Repeater {
+                                                    model: [
+                                                        { g: 60, label: "60%" },
+                                                        { g: 75, label: "75%" },
+                                                        { g: 85, label: "85%" },
+                                                        { g: 90, label: "90%" },
+                                                        { g: 100, label: "100% · Default" }
+                                                    ]
+                                                    delegate: Chip {
+                                                        required property var modelData
+                                                        label: modelData.label
+                                                        selected: NightLightService.gamma === modelData.g
+                                                        onClicked: ConfigService.setNightLightGamma(modelData.g)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // ── TAB 1E: IDLE & SLEEP (HYPRIDLE) ───────────
+                                ColumnLayout {
+                                    visible: root.activeTab === "idle"
+                                    Layout.fillWidth: true
+                                    spacing: Theme.spaceMd
+
+                                    SettingSwitchRow {
+                                        title: "Idle Daemon (hypridle)"
+                                        subtitle: ConfigService.hypridleEnabled ? "Automatic dim, lock, screen off & suspend" : "Automatic idle actions paused"
+                                        icon: "bedtime"
+                                        checked: ConfigService.hypridleEnabled
+                                        onToggled: ConfigService.setHypridleSetting("enabled", !ConfigService.hypridleEnabled)
+                                    }
+
+                                    SettingSwitchRow {
+                                        visible: ConfigService.hypridleEnabled
+                                        title: "Lock Before Sleep / Wake"
+                                        subtitle: "Lock session before suspending & on wake"
+                                        icon: "lock_clock"
+                                        checked: ConfigService.hypridleLockBeforeSleep
+                                        onToggled: ConfigService.setHypridleSetting("lockBeforeSleep", !ConfigService.hypridleLockBeforeSleep)
+                                    }
+
+                                    Rectangle {
+                                        visible: ConfigService.hypridleEnabled
+                                        Layout.fillWidth: true
+                                        implicitHeight: idlePresetCol.implicitHeight + Theme.spaceMd * 2
+                                        radius: Theme.radiusCard
+                                        color: Theme.surfaceContainerHigh
+
+                                        ColumnLayout {
+                                            id: idlePresetCol
+                                            anchors.fill: parent
+                                            anchors.margins: Theme.spaceMd
+                                            spacing: Theme.spaceSm
+
+                                            Text {
+                                                text: "Standard Profiles"
+                                                color: Theme.onSurface
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: Theme.fontBody
+                                                font.weight: Theme.weightMedium
+                                            }
+
+                                            Flow {
+                                                Layout.fillWidth: true
+                                                spacing: Theme.spaceXs
+
+                                                Repeater {
+                                                    model: [
+                                                        { label: "Standard", dim: 150, lock: 300, dpms: 330, suspend: 1800 },
+                                                        { label: "Battery Saver", dim: 60, lock: 120, dpms: 180, suspend: 600 },
+                                                        { label: "Relaxed", dim: 300, lock: 600, dpms: 900, suspend: 3600 },
+                                                        { label: "Never Suspend", dim: 300, lock: 600, dpms: 900, suspend: 0 }
+                                                    ]
+                                                    delegate: Chip {
+                                                        required property var modelData
+                                                        label: modelData.label
+                                                        selected: ConfigService.hypridleDimTimeout === modelData.dim
+                                                            && ConfigService.hypridleLockTimeout === modelData.lock
+                                                            && ConfigService.hypridleDpmsTimeout === modelData.dpms
+                                                            && ConfigService.hypridleSuspendTimeout === modelData.suspend
+                                                        onClicked: ConfigService.applyHypridlePreset(modelData.dim, modelData.lock, modelData.dpms, modelData.suspend)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        visible: ConfigService.hypridleEnabled
+                                        Layout.fillWidth: true
+                                        implicitHeight: idleTimeoutsCol.implicitHeight + Theme.spaceMd * 2
+                                        radius: Theme.radiusCard
+                                        color: Theme.surfaceContainerHigh
+
+                                        ColumnLayout {
+                                            id: idleTimeoutsCol
+                                            anchors.fill: parent
+                                            anchors.margins: Theme.spaceMd
+                                            spacing: Theme.spaceMd
+
+                                            Repeater {
+                                                model: [
+                                                    {
+                                                        key: "dimTimeout",
+                                                        label: "Dim Screen",
+                                                        current: ConfigService.hypridleDimTimeout,
+                                                        options: [
+                                                            { val: 0, text: "Off" },
+                                                            { val: 30, text: "30s" },
+                                                            { val: 60, text: "1m" },
+                                                            { val: 150, text: "2.5m" },
+                                                            { val: 300, text: "5m" },
+                                                            { val: 600, text: "10m" }
+                                                        ]
+                                                    },
+                                                    {
+                                                        key: "lockTimeout",
+                                                        label: "Lock Screen",
+                                                        current: ConfigService.hypridleLockTimeout,
+                                                        options: [
+                                                            { val: 0, text: "Off" },
+                                                            { val: 60, text: "1m" },
+                                                            { val: 120, text: "2m" },
+                                                            { val: 300, text: "5m" },
+                                                            { val: 600, text: "10m" },
+                                                            { val: 900, text: "15m" },
+                                                            { val: 1800, text: "30m" }
+                                                        ]
+                                                    },
+                                                    {
+                                                        key: "dpmsTimeout",
+                                                        label: "Screen Off (DPMS)",
+                                                        current: ConfigService.hypridleDpmsTimeout,
+                                                        options: [
+                                                            { val: 0, text: "Off" },
+                                                            { val: 120, text: "2m" },
+                                                            { val: 180, text: "3m" },
+                                                            { val: 330, text: "5.5m" },
+                                                            { val: 600, text: "10m" },
+                                                            { val: 900, text: "15m" },
+                                                            { val: 1800, text: "30m" }
+                                                        ]
+                                                    },
+                                                    {
+                                                        key: "suspendTimeout",
+                                                        label: "Auto Suspend",
+                                                        current: ConfigService.hypridleSuspendTimeout,
+                                                        options: [
+                                                            { val: 0, text: "Off" },
+                                                            { val: 600, text: "10m" },
+                                                            { val: 900, text: "15m" },
+                                                            { val: 1800, text: "30m" },
+                                                            { val: 2700, text: "45m" },
+                                                            { val: 3600, text: "1h" },
+                                                            { val: 7200, text: "2h" }
+                                                        ]
+                                                    }
+                                                ]
+
+                                                delegate: ColumnLayout {
+                                                    id: idleGroup
+                                                    required property var modelData
+                                                    Layout.fillWidth: true
+                                                    spacing: Theme.spaceXs
+
+                                                    Text {
+                                                        text: idleGroup.modelData.label
+                                                        color: Theme.onSurfaceVariant
+                                                        font.family: Theme.fontUi
+                                                        font.pixelSize: Theme.fontLabel
+                                                        font.weight: Theme.weightMedium
+                                                    }
+
+                                                    Flow {
+                                                        Layout.fillWidth: true
+                                                        spacing: Theme.spaceXs
+
+                                                        Repeater {
+                                                            model: idleGroup.modelData.options
+                                                            delegate: Chip {
+                                                                required property var modelData
+                                                                label: modelData.text
+                                                                selected: idleGroup.modelData.current === modelData.val
+                                                                onClicked: ConfigService.setHypridleSetting(idleGroup.modelData.key, modelData.val)
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -1378,142 +1629,6 @@ PanelWindow {
                                                     icon: "refresh"
                                                     label: "Refresh"
                                                     onClicked: WeatherService.refresh(true)
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    // Idle & Sleep (hypridle) Card
-                                    Rectangle {
-                                        Layout.fillWidth: true
-                                        implicitHeight: idleCol.implicitHeight + Theme.spaceMd * 2
-                                        radius: Theme.radiusCard
-                                        color: Theme.surfaceContainerHigh
-
-                                        ColumnLayout {
-                                            id: idleCol
-                                            anchors.fill: parent
-                                            anchors.margins: Theme.spaceMd
-                                            spacing: Theme.spaceSm
-
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Text {
-                                                    text: "Idle & Sleep"
-                                                    color: Theme.onSurface
-                                                    font.family: Theme.fontUi
-                                                    font.pixelSize: Theme.fontBody
-                                                    font.weight: Theme.weightMedium
-                                                }
-                                                Item { Layout.fillWidth: true }
-                                                Text {
-                                                    text: "hypridle"
-                                                    color: Theme.primary
-                                                    font.family: Theme.fontUi
-                                                    font.pixelSize: Theme.fontCaption
-                                                    font.weight: Theme.weightMedium
-                                                }
-                                            }
-
-                                            SettingSwitchRow {
-                                                title: "Idle Daemon (hypridle)"
-                                                subtitle: ConfigService.hypridleEnabled ? "Automatic dim, lock, screen off & suspend" : "Automatic idle actions paused"
-                                                icon: "bedtime"
-                                                checked: ConfigService.hypridleEnabled
-                                                onToggled: ConfigService.setHypridleSetting("enabled", !ConfigService.hypridleEnabled)
-                                            }
-
-                                            SettingSwitchRow {
-                                                visible: ConfigService.hypridleEnabled
-                                                title: "Lock Before Sleep / Wake"
-                                                subtitle: "Lock session before suspending & on wake"
-                                                icon: "lock_clock"
-                                                checked: ConfigService.hypridleLockBeforeSleep
-                                                onToggled: ConfigService.setHypridleSetting("lockBeforeSleep", !ConfigService.hypridleLockBeforeSleep)
-                                            }
-
-                                            Repeater {
-                                                model: ConfigService.hypridleEnabled ? [
-                                                    {
-                                                        key: "dimTimeout",
-                                                        label: "Dim Screen",
-                                                        current: ConfigService.hypridleDimTimeout,
-                                                        options: [
-                                                            { val: 0, text: "Off" },
-                                                            { val: 60, text: "1m" },
-                                                            { val: 150, text: "2.5m" },
-                                                            { val: 300, text: "5m" },
-                                                            { val: 600, text: "10m" }
-                                                        ]
-                                                    },
-                                                    {
-                                                        key: "lockTimeout",
-                                                        label: "Lock Screen",
-                                                        current: ConfigService.hypridleLockTimeout,
-                                                        options: [
-                                                            { val: 0, text: "Off" },
-                                                            { val: 120, text: "2m" },
-                                                            { val: 300, text: "5m" },
-                                                            { val: 600, text: "10m" },
-                                                            { val: 900, text: "15m" },
-                                                            { val: 1800, text: "30m" }
-                                                        ]
-                                                    },
-                                                    {
-                                                        key: "dpmsTimeout",
-                                                        label: "Screen Off (DPMS)",
-                                                        current: ConfigService.hypridleDpmsTimeout,
-                                                        options: [
-                                                            { val: 0, text: "Off" },
-                                                            { val: 180, text: "3m" },
-                                                            { val: 330, text: "5.5m" },
-                                                            { val: 600, text: "10m" },
-                                                            { val: 900, text: "15m" },
-                                                            { val: 1800, text: "30m" }
-                                                        ]
-                                                    },
-                                                    {
-                                                        key: "suspendTimeout",
-                                                        label: "Auto Suspend",
-                                                        current: ConfigService.hypridleSuspendTimeout,
-                                                        options: [
-                                                            { val: 0, text: "Off" },
-                                                            { val: 900, text: "15m" },
-                                                            { val: 1800, text: "30m" },
-                                                            { val: 2700, text: "45m" },
-                                                            { val: 3600, text: "60m" }
-                                                        ]
-                                                    }
-                                                ] : []
-
-                                                delegate: ColumnLayout {
-                                                    id: idleGroup
-                                                    required property var modelData
-                                                    Layout.fillWidth: true
-                                                    spacing: Theme.spaceXs
-
-                                                    Text {
-                                                        text: idleGroup.modelData.label
-                                                        color: Theme.onSurfaceVariant
-                                                        font.family: Theme.fontUi
-                                                        font.pixelSize: Theme.fontLabel
-                                                        font.weight: Theme.weightMedium
-                                                    }
-
-                                                    Flow {
-                                                        Layout.fillWidth: true
-                                                        spacing: Theme.spaceXs
-
-                                                        Repeater {
-                                                            model: idleGroup.modelData.options
-                                                            delegate: Chip {
-                                                                required property var modelData
-                                                                label: modelData.text
-                                                                selected: idleGroup.modelData.current === modelData.val
-                                                                onClicked: ConfigService.setHypridleSetting(idleGroup.modelData.key, modelData.val)
-                                                            }
-                                                        }
-                                                    }
                                                 }
                                             }
                                         }

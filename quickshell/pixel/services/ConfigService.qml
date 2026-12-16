@@ -153,6 +153,15 @@ Singleton {
         _saveConfig();
     }
 
+    function applyHypridlePreset(dim, lock, dpms, suspend) {
+        hypridleDimTimeout = Math.max(0, Math.round(Number(dim) || 0));
+        hypridleLockTimeout = Math.max(0, Math.round(Number(lock) || 0));
+        hypridleDpmsTimeout = Math.max(0, Math.round(Number(dpms) || 0));
+        hypridleSuspendTimeout = Math.max(0, Math.round(Number(suspend) || 0));
+        hypridleTimer.restart();
+        _saveConfig();
+    }
+
     function setHyprEffect(key, value) {
         if (key === "blurEnabled") blurEnabled = !!value;
         else if (key === "blurVariant") blurVariant = Math.max(0, Math.min(10, Math.round(Number(value) || 0)));
