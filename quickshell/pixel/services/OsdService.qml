@@ -77,4 +77,14 @@ Singleton {
             root.show("light_mode", BrightnessService.percent + "%", BrightnessService.percent / 100.0, false);
         }
     }
+
+    Connections {
+        target: PowerProfileService
+        function onProfileChanged() {
+            if (!root._ready || root.suppress || !PowerProfileService.available) return;
+            const p = PowerProfileService.profile;
+            const level = p === "power-saver" ? 0.33 : (p === "performance" ? 1.0 : 0.67);
+            root.show(PowerProfileService.iconName, PowerProfileService.label, level, false);
+        }
+    }
 }
