@@ -10,9 +10,23 @@ import "../services"
 PanelWindow {
     id: root
 
-    readonly property bool showOsd: OsdService.active
+    property bool keepOsdOnExit: false
+    readonly property bool showOsd: OsdService.active || keepOsdOnExit
+    readonly property bool showPowerProfile: showOsd && OsdService.powerProfile !== ""
+    readonly property int cardWidth: showOsd ? Theme.toastWidth : Theme.dp(390)
     readonly property var currentNotif: NotificationService.currentToast
-    readonly property bool shouldShow: showOsd || (ConfigService.notificationsEnabled && currentNotif !== null && !NotificationService.dnd)
+    readonly property bool showNotification: ConfigService.notificationsEnabled && currentNotif !== null && !NotificationService.dnd
+    readonly property bool shouldShow: OsdService.active || showNotification
+
+    Connections {
+        target: OsdService
+        function onActiveChanged() {
+            root.keepOsdOnExit = OsdService.active || !root.showNotification;
+        }
+    }
+    onShowNotificationChanged: {
+        if (showNotification && !OsdService.active) keepOsdOnExit = false;
+    }
 
     property bool toastShown: false
     property bool animOpen: false
@@ -20,6 +34,7 @@ PanelWindow {
     onShouldShowChanged: {
         if (shouldShow) {
             exitTimer.stop();
+            if (!OsdService.active) keepOsdOnExit = false;
             toastShown = true;
             animOpen = true;
         } else {
@@ -62,13 +77,13 @@ PanelWindow {
         top: Theme.qsTopMargin
     }
 
-    implicitWidth: (root.showOsd ? Theme.toastWidth : Theme.dp(390))
+    implicitWidth: root.cardWidth
     implicitHeight: toastCard.height
 
     // Outer scale container (1 NumberAnimation: scale)
     Item {
         id: toastScaleContainer
-        width: (root.showOsd ? Theme.toastWidth : Theme.dp(390))
+        width: root.cardWidth
         height: toastCard.height
         transformOrigin: Item.Top
         scale: root.animOpen ? 1.0 : Theme.panelEnterScale
@@ -80,8 +95,8 @@ PanelWindow {
         // Inner card (1 NumberAnimation: opacity)
         Rectangle {
             id: toastCard
-            width: (root.showOsd ? Theme.toastWidth : Theme.dp(390))
-            height: (root.showOsd ? osdRow.implicitHeight : notifCol.implicitHeight) + Theme.spaceLg * 2
+            width: root.cardWidth
+            height: (root.showPowerProfile ? profileCard.implicitHeight : root.showOsd ? osdRow.implicitHeight : notifCol.implicitHeight) + Theme.spaceLg * 2
             radius: Theme.radiusCard
             color: Theme.islandFill
             border.width: Theme.borderOutline
@@ -130,7 +145,7 @@ PanelWindow {
             // ── Priority 1: OSD Slider-style Bar (1.5s) ──────────────────────
             RowLayout {
                 id: osdRow
-                visible: root.showOsd
+                visible: root.showOsd && !root.showPowerProfile
                 anchors.top: parent.top
                 anchors.left: parent.left
                 anchors.right: parent.right
@@ -199,6 +214,73 @@ PanelWindow {
                     font.pixelSize: Theme.fontLabel
                     font.weight: Theme.weightMedium
                     font.features: ({ "tnum": 1 })
+                }
+            }
+
+            ColumnLayout {
+                id: profileCard
+                visible: root.showPowerProfile
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.margins: Theme.spaceLg
+                spacing: Theme.spaceSm
+
+                Text {
+                    text: "Power profile"
+                    color: Theme.onSurface
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fontLabel
+                    font.weight: Theme.weightMedium
+                    Accessible.name: "Power profile: " + (OsdService.powerProfile === "power-saver" ? "Power Saver"
+                        : OsdService.powerProfile === "performance" ? "Performance" : "Balanced")
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.spaceXs
+
+                    Repeater {
+                        model: [
+                            { key: "power-saver", label: "Power Saver", icon: "eco" },
+                            { key: "balanced", label: "Balanced", icon: "balance" },
+                            { key: "performance", label: "Performance", icon: "bolt" }
+                        ]
+
+                        delegate: Rectangle {
+                            id: profileTile
+                            required property var modelData
+                            readonly property bool selected: modelData.key === OsdService.powerProfile
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            implicitHeight: Theme.dp(58)
+                            radius: Theme.dp(16)
+                            color: selected ? Theme.primary : Theme.glassSurfaceContainerHighest
+                            Behavior on color { ColorAnimation { duration: Theme.durationState } }
+
+                            Column {
+                                anchors.centerIn: parent
+                                spacing: Theme.spaceXs
+
+                                Icon {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    name: profileTile.modelData.icon
+                                    filled: profileTile.selected
+                                    size: Theme.iconMd
+                                    iconColor: profileTile.selected ? Theme.onPrimary : Theme.onSurfaceVariant
+                                }
+
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: profileTile.modelData.label
+                                    color: profileTile.selected ? Theme.onPrimary : Theme.onSurface
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontCaption
+                                    font.weight: profileTile.selected ? Theme.weightMedium : Theme.weightRegular
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

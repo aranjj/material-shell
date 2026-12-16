@@ -8,6 +8,7 @@ Singleton {
     id: root
 
     property bool active: false
+    property string powerProfile: ""
     property string icon: "volume_up"
     property string label: ""
     property real value: 0.0
@@ -34,6 +35,7 @@ Singleton {
     }
 
     function show(iconName, titleLabel, normValue, isMuted) {
+        powerProfile = "";
         icon = iconName;
         label = titleLabel;
         value = Math.max(0, Math.min(1, normValue));
@@ -82,9 +84,13 @@ Singleton {
         target: PowerProfileService
         function onProfileChanged() {
             if (!root._ready || root.suppress || !PowerProfileService.available) return;
-            const p = PowerProfileService.profile;
-            const level = p === "power-saver" ? 0.33 : (p === "performance" ? 1.0 : 0.67);
-            root.show(PowerProfileService.iconName, PowerProfileService.label, level, false);
+            root.showPowerProfile(PowerProfileService.profile);
         }
+    }
+
+    function showPowerProfile(profile) {
+        powerProfile = profile;
+        active = true;
+        hideTimer.restart();
     }
 }
