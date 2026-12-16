@@ -39,7 +39,7 @@ DRY_RUN=false
 MODULES=("quickshell" "hypr" "matugen" "kitty" "xdg-desktop-portal")
 
 PACMAN_PKGS=(
-    hyprland kitty pipewire wireplumber playerctl cava pavucontrol libcanberra
+    hyprland kitty pipewire wireplumber playerctl cava pavucontrol libcanberra cmake
     brightnessctl networkmanager bluez bluez-utils power-profiles-daemon
     hypridle hyprsunset hyprpicker wf-recorder tesseract zbar grim slurp wl-clipboard
     cliphist libqalculate jq python python-pillow zenity wtype inter-font
@@ -257,6 +257,50 @@ if [ "$DRY_RUN" = false ]; then
         "${CONFIG_DIR}/quickshell/pixel/scripts/"*.py 2>/dev/null || true
 fi
 success "Script permissions set."
+
+# ─────────────────────────────────────────────────────────────────
+# 6b. Native Floating Window Titlebars Plugin (titlebars.so)
+# ─────────────────────────────────────────────────────────────────
+PLUGIN_DIR="${TARGET_HOME}/.local/lib/pixel-shell"
+PLUGIN_DEST="${PLUGIN_DIR}/titlebars.so"
+PLUGIN_SRC="${SCRIPT_DIR}/plugins/material-titlebars"
+PLUGIN_PREBUILT="${SCRIPT_DIR}/plugins/titlebars.so"
+info "Installing native floating window titlebars plugin..."
+if [ "$DRY_RUN" = false ]; then
+    mkdir -p "$PLUGIN_DIR"
+    PLUGIN_INSTALLED=false
+    if command -v cmake >/dev/null 2>&1 && [ -f "${PLUGIN_SRC}/CMakeLists.txt" ]; then
+        BUILD_TMP="/tmp/pixel-titlebars-build.$$"
+        if cmake -B "$BUILD_TMP" -S "$PLUGIN_SRC" -DCMAKE_BUILD_TYPE=Release >/dev/null 2>&1 \
+            && cmake --build "$BUILD_TMP" -j"$(nproc 2>/dev/null || echo 2)" >/dev/null 2>&1 \
+            && [ -f "${BUILD_TMP}/titlebars.so" ]; then
+            cp -f "${BUILD_TMP}/titlebars.so" "$PLUGIN_DEST"
+            chmod +x "$PLUGIN_DEST"
+            PLUGIN_INSTALLED=true
+            # Keep EXPECTED_ABI in load-titlebars.py aligned with the host Hyprland ABI
+            if command -v hyprctl >/dev/null 2>&1 && [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+                HOST_ABI="$(hyprctl version -j 2>/dev/null | jq -r '.abiHash // empty' 2>/dev/null || true)"
+                if [ -n "$HOST_ABI" ] && [ -f "${CONFIG_DIR}/quickshell/pixel/scripts/load-titlebars.py" ]; then
+                    sed -i "s|^EXPECTED_ABI = \".*\"|EXPECTED_ABI = \"${HOST_ABI}\"|" "${CONFIG_DIR}/quickshell/pixel/scripts/load-titlebars.py"
+                fi
+            fi
+            success "Built and installed titlebars.so"
+        fi
+        rm -rf "$BUILD_TMP"
+    fi
+    if [ "$PLUGIN_INSTALLED" = false ] && [ -f "$PLUGIN_PREBUILT" ]; then
+        cp -f "$PLUGIN_PREBUILT" "$PLUGIN_DEST"
+        chmod +x "$PLUGIN_DEST"
+        PLUGIN_INSTALLED=true
+        success "Installed prebuilt titlebars.so"
+    fi
+    if [ "$PLUGIN_INSTALLED" = true ] && [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -f "${CONFIG_DIR}/quickshell/pixel/scripts/load-titlebars.py" ]; then
+        python3 "${CONFIG_DIR}/quickshell/pixel/scripts/load-titlebars.py" || true
+    fi
+    if [ "$PLUGIN_INSTALLED" = false ]; then
+        warn "Could not build or find titlebars.so; floating window decorations may be unavailable."
+    fi
+fi
 
 # ─────────────────────────────────────────────────────────────────
 # 7. Wallpaper & Matugen Initialization

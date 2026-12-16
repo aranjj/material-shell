@@ -56,7 +56,7 @@ Singleton {
         _saveConfig();
     }
 
-    property bool parallax: false
+    property bool parallax: true
     property bool drawerThemed: false
     function setParallax(value) { parallax = value; _saveConfig(); }
     function setDrawerThemed(value) { drawerThemed = value; _saveConfig(); }
@@ -208,7 +208,7 @@ Singleton {
             trayHidden = Array.isArray(c.tray?.hidden) ? c.tray.hidden : [];
             accentPointer = c.appearance?.accentPointer !== false;
             seekbar = Object.assign({}, seekDefaults, c.seekbar || {});
-            parallax = c.appearance?.parallax === true;
+            parallax = c.appearance?.parallax !== false;
             drawerThemed = c.appearance?.drawerThemed === true;
             const look = c.appearance?.lockScreen || {};
             lockLook = Object.assign({}, lockDefaults, look, {
@@ -500,7 +500,7 @@ Singleton {
         dockThemedIcons = true;
         accentPointer = true;
         seekbar = seekDefaults;
-        parallax = false;
+        parallax = true;
         drawerThemed = false;
         lockLook = lockDefaults;
         shellGlass = 0;
